@@ -129,22 +129,22 @@ internal fun LauncherActivity.pruneHiddenApps(installedPkgs: ArraySet<String>?) 
  */
 internal fun LauncherActivity.applyShelfApps(s: RecyclingShelfView?, resolveCount: Boolean = true) {
     if (s == null) return
-    val visible = HomeState.buildVisibleList(this)
+    val visible = buildVisibleList()
     if (resolveCount) {
-        HomeState.resolveHomeCount(this, visible.size)
+        resolveHomeCount(visible.size)
     } else if (homeCount < 0) {
         homeCount = maxOf(1, prefs.getInt(LauncherActivity.KEY_HOME_COUNT, 1))
     }
-    val hc = HomeState.effectiveHomeCount(this, visible.size)
+    val hc = effectiveHomeCount(visible.size)
     // Clamp first, or a stale index makes focus jump to the last cell.
     if (hc > 0) s.focusedIndex = minOf(s.focusedIndex, hc - 1)
-    HomeState.pushHomeRow(this, s, visible, hc)
+    pushHomeRow(s, visible, hc)
     drawer?.setApps(visible, hc)
 }
 
 /** Warms the keymap overlay's chip icons; cache hits return early. */
 internal fun LauncherActivity.preWarmChipIcons() {
-    for (i in 0 until appList.size) IconLoading.preWarmIcon(this, appList[i])
+    for (i in 0 until appList.size) preWarmIcon(appList[i])
 }
 
 internal fun LauncherActivity.findAppByPackage(pkg: String): AppInfo? {
