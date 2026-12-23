@@ -98,13 +98,13 @@ public class LauncherActivity extends Activity {
     // mapped key press anywhere on the home screen launches its app via
     // dispatchKeyEvent. Saved synchronously on every config change so the
     // user never has to confirm.
-    private static final String KEY_KEYMAP     = "key_map";
+    static final String KEY_KEYMAP     = "key_map";
     // Persisted set of packages hidden from the home shelf. Comma-separated
     // package names. The list is "hide from shelf only" â hidden packages
     // are still visible in the keymap picker so they can be bound to a
     // remote-key shortcut. Loaded once at startup into hiddenApps; saved
     // synchronously on every toggle.
-    private static final String KEY_HIDDEN     = "hidden_apps";
+    static final String KEY_HIDDEN     = "hidden_apps";
     static final int    MATCH          = ViewGroup.LayoutParams.MATCH_PARENT;
     static final int    WRAP           = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final int    REQ_PICK_WP    = 42;
@@ -725,8 +725,8 @@ public class LauncherActivity extends Activity {
         // BEFORE loadApps closes the window: the very first
         // applyShelfApps call sees the correct hiddenApps set, and the
         // shelf paints with the right filter from frame zero.
-        loadKeyMap();
-        loadHiddenApps();
+        AppShortcuts.loadKeyMap(this);
+        AppShortcuts.loadHiddenApps(this);
         setContentView(buildLayout());
         hideSystemUI();
         loadWallpaper();
@@ -1513,308 +1513,6 @@ public class LauncherActivity extends Activity {
 
 
 
-    private void launchApp(AppInfo app) { launchApp(app, null); }
-
-    /** Launch {@code app}, optionally animating the new activity scaling up
-     *  from {@code source} (the tile the user activated) for a clean
-     *  "open from the icon" effect. A {@code null} {@code source} (e.g. a
-     *  remote-key shortcut, which has no on-screen tile) uses the system
-     *  default transition. The scale-up is a window-animation hint â free at
-     *  our end and silently ignored by ROMs that don't honour custom launch
-     *  animations, so there is no performance cost or compatibility risk. */
-    void launchApp(AppInfo app, View source) {
-        final android.os.Bundle anim = launchAnimBundle(source);
-        // TV-input entry: switch to the passthrough source (HDMI/AV/â¦) via
-        // the system Live-TV app instead of starting an activity. Scale-up
-        // animation from the tile is reused. Toast if no app can switch
-        // inputs (e.g. a box with TIF inputs but no Live-TV handler).
-        if (app.tvInputId != null) {
-            if (!TvInputs.launch(this, app.tvInputId, anim)) {
-                showToast(getString(R.string.toast_input_unavailable));
-            }
-            return;
-        }
-        // Direct-intent fast path. PackageManager.getLaunchIntentForPackage
-        // does TWO synchronous binder calls internally
-        // (queryIntentActivities for CATEGORY_INFO, fall back to
-        // CATEGORY_LAUNCHER) to discover the launcher activity â but we
-        // already cached that activity in {@code app.component} at
-        // queryApps time, AND {@code Intent.setComponent} bypasses
-        // resolution entirely (the named activity is started directly).
-        // Skipping the binder calls saves 50-200 ms of UI-thread latency
-        // per launch on stripped TV ROMs where PackageManager is slow.
-        //
-        // The intent shape mirrors what {@code getLaunchIntentForPackage}
-        // returns (action ACTION_MAIN, category CATEGORY_LAUNCHER,
-        // package set, component overridden, flags = NEW_TASK) so apps
-        // that introspect their launching intent see exactly the same
-        // shape as before.
-        try {
-            Intent fast = new Intent(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_LAUNCHER)
-                    .setPackage(app.packageName)
-                    .setComponent(app.component)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(fast, anim);
-            return;
-        } catch (Exception ignored) {
-            // Fall through to the legacy paths â they have caught every
-            // launch failure shape we have observed in production, so we
-            // keep them as a defensive belt-and-braces tier even when
-            // the fast path covers ~all real installs.
-        }
-        // Legacy fallback: resolve the canonical launch intent via PM
-        // (the slow path we just bypassed) and override the component.
-        // Reached only when the direct intent was rejected by the
-        // platform â extremely rare, but keeps strict-mode security
-        // policies and exotic ROMs working.
-        try {
-            Intent i = pm.getLaunchIntentForPackage(app.packageName);
-            if (i != null) {
-                i.setComponent(app.component); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(i, anim);
-                return;
-            }
-        } catch (Exception ignored) {}
-        // Final fallback: bare ACTION_MAIN + component. Same shape as the
-        // primary path minus the category + package, included as a last
-        // resort for the rarest "PM resolution refuses but explicit
-        // component still launches" case observed in CrashLogger logs.
-        try {
-            Intent d = new Intent(Intent.ACTION_MAIN);
-            d.setComponent(app.component); d.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(d, anim);
-        } catch (Exception e) { showToast(getString(R.string.toast_app_unavailable)); }
-    }
-
-    /** Build a scale-up launch-animation options bundle anchored on
-     *  {@code source}, or {@code null} when there is no usable source view
-     *  (the caller then passes {@code null} to {@code startActivity} and gets
-     *  the system default). {@code startActivity(Intent, Bundle)} accepts a
-     *  null bundle identically to the single-arg overload. */
-    private android.os.Bundle launchAnimBundle(View source) {
-        if (source == null || !source.isAttachedToWindow()
-                || source.getWidth() <= 0 || source.getHeight() <= 0) return null;
-        try {
-            return android.app.ActivityOptions
-                    .makeScaleUpAnimation(source, 0, 0, source.getWidth(), source.getHeight())
-                    .toBundle();
-        } catch (Exception ignored) {
-            return null;
-        }
-    }
-
-    // ââ Remote-key â app shortcut routing ââââââââââââââââââââââââââââââââ
-
-    /** Parse the persisted keymap once at startup. The pure-Java parsing
-     *  logic â including the "drop bindings whose keycode is no longer in
-     *  {@link #SHORTCUT_KEYCODES}" rule â lives in {@link KeymapStore},
-     *  which is JVM-testable. The activity owns the {@link SparseArray}
-     *  destination and the {@code SharedPreferences} read; the parser
-     *  pushes accepted entries through the {@code keyMap::put} method
-     *  reference (zero-autoboxing for {@code int â SparseArray.put(int)}).
-     *
-     *  If anything was filtered, we rewrite prefs immediately so the
-     *  on-disk format converges to the new shape. */
-    private void loadKeyMap() {
-        keyMap.clear();
-        String raw = prefs.getString(KEY_KEYMAP, null);
-        boolean dropped = KeymapStore.parseKeyMap(raw, SHORTCUT_KEYCODES, keyMap::put);
-        if (dropped) saveKeyMap();
-    }
-
-    /** Write the keymap back to SharedPreferences. Called on every
-     *  configuration change (left/right cycle in the overlay) â the user
-     *  spec requires assignments to be saved instantly with no confirm.
-     *
-     *  Two array allocations per save (one int[], one String[]) feed the
-     *  testable {@link KeymapStore#serializeKeyMap} signature. The save
-     *  path is rare (only when the user changes a binding) â never on a
-     *  hot path â so the cost is irrelevant against the testability gain. */
-    void saveKeyMap() {
-        int n = keyMap.size();
-        int[]    keycodes = new int[n];
-        String[] packages = new String[n];
-        for (int i = 0; i < n; i++) {
-            keycodes[i] = keyMap.keyAt(i);
-            packages[i] = keyMap.valueAt(i);
-        }
-        prefs
-                .edit().putString(KEY_KEYMAP,
-                        KeymapStore.serializeKeyMap(keycodes, packages)).apply();
-    }
-
-    /** Parse the persisted hidden-apps set once at startup. Hidden-but-
-     *  uninstalled packages get garbage-collected the next time
-     *  {@link #loadApps()} runs (see {@link #pruneHiddenApps}). */
-    private void loadHiddenApps() {
-        hiddenApps.clear();
-        String raw = prefs.getString(KEY_HIDDEN, null);
-        KeymapStore.parseHiddenApps(raw, hiddenApps::add);
-    }
-
-    /** Persist the in-memory hiddenApps set. Called synchronously from
-     *  every toggle in the hide-manager so the user never has to confirm. */
-    void saveHiddenApps() {
-        // ArraySet<String> implements Iterable<String> via the inherited
-        // Collection / Set typed signature, so it can be passed straight
-        // to KeymapStore.serializeHiddenApps without an intermediate
-        // ArrayList copy. Saves one ArrayList allocation per toggle â
-        // not a hot path, but the wrapper was strictly redundant.
-        prefs
-                .edit().putString(KEY_HIDDEN,
-                        KeymapStore.serializeHiddenApps(hiddenApps)).apply();
-    }
-
-    /** Drop hidden-set entries whose package is no longer installed.
-     *  Called from loadApps once the fresh appList is known. O(N + M)
-     *  via a single ArraySet pass over fresh package names; the prior
-     *  nested loop was O(N Â· M) and quadratic when many apps were
-     *  hidden â fine in practice but trivially fixed. */
-    /** Mirror of {@link #pruneHiddenApps} for the remote-key shortcut
-     *  map. Uninstalled-package bindings persist in {@link #keyMap}
-     *  until the user actually presses the bound key â at which point
-     *  {@link #dispatchKeyEvent}'s "Mapped to an uninstalled package"
-     *  branch cleans up lazily. The lazy cleanup works for the press
-     *  path, but it leaves the keymap settings UI showing the raw
-     *  package name on the slot row (instead of "Not assigned") for
-     *  every binding pointing at an uninstalled app.
-     *
-     *  <p>Eager cleanup on every {@link #loadApps()} reconcile keeps
-     *  the slot list visually correct without user action. Iterates
-     *  the SparseArray in reverse so the {@code removeAt} indices
-     *  stay valid; calls {@link #saveKeyMap()} at most once per
-     *  reconcile no matter how many entries dropped.
-     *
-     *  <p>Cheap on warm runs: {@link #SHORTCUT_KEYCODES} caps the
-     *  binding count at 6, so the inner ArraySet contains() check
-     *  runs at most 6 times. Accepts the freshly-built package set
-     *  from the reconcile body so the v1.4.x first cut's separate-
-     *  ArraySet allocations (three sets built from the same data on
-     *  every reconcile â see the v1.4.x reconcile body comment) are
-     *  collapsed to a single shared instance.
-     */
-    void pruneKeyMap(ArraySet<String> installedPkgs) {
-        if (keyMap.size() == 0) return;
-        if (installedPkgs == null) return;
-        boolean changed = false;
-        for (int i = keyMap.size() - 1; i >= 0; i--) {
-            String pkg = keyMap.valueAt(i);
-            if (pkg == null || !installedPkgs.contains(pkg)) {
-                keyMap.removeAt(i);
-                changed = true;
-            }
-        }
-        if (changed) saveKeyMap();
-    }
-
-    void pruneHiddenApps(ArraySet<String> installedPkgs) {
-        if (hiddenApps.isEmpty()) return;
-        if (installedPkgs == null) return;
-        boolean changed = false;
-        for (int i = hiddenApps.size() - 1; i >= 0; i--) {
-            if (!installedPkgs.contains(hiddenApps.valueAt(i))) {
-                hiddenApps.removeAt(i);
-                changed = true;
-            }
-        }
-        if (changed) saveHiddenApps();
-    }
-
-    /** Push the (filtered) shelf list to the RecyclingShelfView.
-     *  Single point of policy: the shelf shows appList minus hiddenApps;
-     *  every other consumer (keymap picker, hide manager) iterates the
-     *  master appList directly so hidden apps remain bindable to remote
-     *  keys and toggleable in the hide manager.
-     *
-     *  Fast-paths the empty-hidden-set case to a direct reference pass â
-     *  no allocation, no scan. The list is already sorted/ordered by
-     *  loadApps so we preserve order trivially by walking it once.
-     *
-     *  <h3>Hidden-app icon warming</h3>
-     *  Hidden apps are NOT pre-warmed here (was the v1.2.2 behaviour).
-     *  They get warmed lazily inside {@link #showKeymapOverlay()} which
-     *  is the only consumer that displays their icons. Pre-warming on
-     *  every loadApps reconcile (which fires on every package broadcast)
-     *  triggered N disk reads through the IconDiskCache LruCache.create
-     *  fallback for the empty-memory-cache case â measurable cost on
-     *  installs with many hidden apps. The lazy path runs at most once
-     *  per overlay-open, and {@link #preWarmIcon} early-returns on
-     *  cache hit so the second-and-subsequent opens are O(N) cheap
-     *  containsKey checks. */
-    void applyShelfApps(RecyclingShelfView s) { applyShelfApps(s, true); }
-
-    /** @param resolveCount  false for the cold-start cache pre-paint ONLY.
-     *  {@link AppListCache} deliberately excludes TV inputs (they are not
-     *  serialisable and are re-enumerated fresh from TIF every scan â see
-     *  {@link AppListCache#from}), so the cache-derived {@code visible}
-     *  list is missing however many TV inputs the device has. Feeding that
-     *  undercount into {@link #resolveHomeCount} would clamp â and PERSIST
-     *  â {@link #homeCount} down to the smaller cache-only size, silently
-     *  and permanently shrinking the home row (and stranding the saved
-     *  scroll index against a shelf smaller than the one it was saved
-     *  against) on every cold start where real-app count < the true count.
-     *  The authoritative call from the async PM-scan reconcile (which DOES
-     *  include TV inputs) passes {@code true} and resolves/persists
-     *  normally; the pre-paint call primes {@link #homeCount} from prefs
-     *  for rendering only, without the shrink-and-save side effect. */
-    void applyShelfApps(RecyclingShelfView s, boolean resolveCount) {
-        if (s == null) return;
-        // Single source of truth: appList (full order) minus hiddenApps, split
-        // at the home boundary. The home row shows the first homeCount apps;
-        // the drawer shows the whole visible list. Both setApps consumers
-        // snapshot into their own displayed list, so the shared visible list
-        // (possibly the reused visibleScratch) never leaks across UI events.
-        List<AppInfo> visible = HomeState.buildVisibleList(this);
-        if (resolveCount) HomeState.resolveHomeCount(this, visible.size());
-        else if (homeCount < 0) homeCount = Math.max(1, prefs.getInt(KEY_HOME_COUNT, 1));
-        int hc = HomeState.effectiveHomeCount(this, visible.size());
-        // Clamp BEFORE building the home row so every applyShelfApps()
-        // caller gets a safe focusedIndex for free. Without this, a stale
-        // index left over from a shrunk home row (hiding several home
-        // apps at once via the keymap overlay, a smaller-count settings
-        // restore, or a cache-vs-live mismatch on cold start) falls
-        // through to RecyclingShelfView.setApps()'s
-        // Math.min(keepIdx, displayed.size() - 1) fallback, which always
-        // lands on the LAST cell -- the "focus snaps to the extreme
-        // right" symptom. The async-reconcile call site already guards
-        // this explicitly for its own case; this covers every caller.
-        if (hc > 0) s.focusedIndex = Math.min(s.focusedIndex, hc - 1);
-        HomeState.pushHomeRow(this, s, visible, hc);
-        AppDrawer d = drawer;
-        if (d != null) d.setApps(visible, hc);
-    }
-
-    /** Pre-warm the small round chip icons for the keymap overlay. v1.5.0:
-     *  the home / drawer cells now load BANNER tiles (not the round icons),
-     *  so nothing warms {@link #iconCache} for the chips until the overlay
-     *  opens â warm every app here so the picker / hide-list / slot rows
-     *  resolve their icons. {@link #preWarmIcon} early-returns on a cache
-     *  hit, so repeat opens are O(N) cheap containsKey checks. */
-    void preWarmChipIcons() {
-        for (int i = 0, n = appList.size(); i < n; i++) {
-            IconLoading.preWarmIcon(this, appList.get(i));
-        }
-    }
-
-    AppInfo findAppByPackage(String pkg) {
-        // O(1) via appByPackage. Falls back to a linear scan only if the
-        // map is somehow empty while the list is populated â a defensive
-        // case that shouldn't be reachable, since the two are mutated
-        // together inside loadApps' UI block. The fallback exists to
-        // keep the contract "if the package is in appList, return it"
-        // robust against any future mutation path that forgets to
-        // update the map.
-        AppInfo hit = appByPackage.get(pkg);
-        if (hit != null) return hit;
-        if (appByPackage.isEmpty() && !appList.isEmpty()) {
-            for (int i = 0; i < appList.size(); i++) {
-                AppInfo a = appList.get(i);
-                if (a.packageName.equals(pkg)) return a;
-            }
-        }
-        return null;
-    }
 
     /** Keys the launcher must always handle itself â d-pad, confirm,
      *  back/home, volume, power. Mapping any of these is silently
@@ -1893,12 +1591,12 @@ public class LauncherActivity extends Activity {
                 && !isCoreNavKey(event.getKeyCode())) {
             String pkg = keyMap.get(event.getKeyCode());
             if (pkg != null) {
-                AppInfo app = findAppByPackage(pkg);
-                if (app != null) { launchApp(app); return true; }
+                AppInfo app = AppShortcuts.findAppByPackage(this, pkg);
+                if (app != null) { AppShortcuts.launchApp(this, app, null); return true; }
                 // Mapped to an uninstalled package â clean up so the slot
                 // becomes free again on next config open.
                 keyMap.delete(event.getKeyCode());
-                saveKeyMap();
+                AppShortcuts.saveKeyMap(this);
             }
         }
         return super.dispatchKeyEvent(event);
