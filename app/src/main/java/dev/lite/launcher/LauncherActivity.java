@@ -451,7 +451,7 @@ public class LauncherActivity extends Activity {
     private final int[]    anchorRootLoc    = new int[2];
     private       int      ringLayoutW      = 0;  // RingView box width (landscape banner + margin)
     private       int      ringLayoutH      = 0;  // RingView box height
-    private       float    cachedIcyOffset  = 0f;
+          float    cachedIcyOffset  = 0f;
     /** Runnable that performs the deferred package-broadcast reconcile.
      *
      *  <p>Pre-1.4.3 was a bare {@code this::loadApps} method-reference.
@@ -479,17 +479,17 @@ public class LauncherActivity extends Activity {
         loadApps();
     };
 
-    private FrameLayout        menuOverlay   = null;
+    FrameLayout        menuOverlay   = null;
     /** Surface that currently owns the shared reorder context menu â set on
      *  entry to reorder mode by whichever of the home shelf / app drawer is
      *  reordering. See {@link ReorderHost}. */
     ReorderHost        menuHost      = null;
-    private       TextView    menuHide      = null;
-    private       TextView    menuUninstall = null;
-    private       TextView    menuAppInfo   = null;
-    private       TextView    menuMove      = null;
-    private final int[]    menuCellLoc      = new int[2];
-    private final int[]    menuRootLoc      = new int[2];
+          TextView    menuHide      = null;
+          TextView    menuUninstall = null;
+          TextView    menuAppInfo   = null;
+          TextView    menuMove      = null;
+    final int[]    menuCellLoc      = new int[2];
+    final int[]    menuRootLoc      = new int[2];
     private final int[]    menuOverlayLoc   = new int[2];
 
     // ââ Remote-key â app shortcut state ââââââââââââââââââââââââââââââââââ
@@ -649,18 +649,18 @@ public class LauncherActivity extends Activity {
     // cold-start doesn't pay for ~12 view allocations and 5 click
     // listeners for a feature most users only touch occasionally.
     // Re-used across opens, torn down on activity destroy.
-    private FrameLayout                 settingsOverlay   = null;
-    private android.widget.LinearLayout settingsCard      = null;
-    private android.widget.LinearLayout settingsColumn    = null;
+    FrameLayout                 settingsOverlay   = null;
+    android.widget.LinearLayout settingsCard      = null;
+    android.widget.LinearLayout settingsColumn    = null;
     /** Selection cursor inside the panel â UP/DOWN cycle, OK activates. */
-    private int                         settingsSelectedRow = 0;
+    int                         settingsSelectedRow = 0;
     /** Row to land on the next time the panel is opened. Set by
      *  {@link #activateSettingsRow} before drilling into the keymap card,
      *  consumed inside {@link #showSettingsPanel}. v1.3.2 fix for the
      *  "settings cursor jumps back to row 0" bug â when a user clicks
      *  "Button shortcuts" then presses Back, the panel re-opens with
      *  the cursor on "Button shortcuts" instead of "Manage hidden apps". */
-    private int                         pendingSettingsCursor = 0;
+    int                         pendingSettingsCursor = 0;
     /** Set when the user enters the keymap card via the settings panel
      *  (Manage hidden apps row â HIDE mode, Button shortcuts row â
      *  SLOTS mode). {@link #hideKeymapOverlay} consults this flag and
@@ -691,16 +691,16 @@ public class LauncherActivity extends Activity {
 
     // Stable settings-row identifiers (NOT list positions â the panel is now
     // page-based, so identity must be position-independent).
-    private static final int SR_HIDE_APPS          = 0;
-    private static final int SR_KEYMAP             = 1;
-    private static final int SR_SYSTEM             = 5;
-    private static final int SR_SET_WALLPAPER      = 7;
+    static final int SR_HIDE_APPS          = 0;
+    static final int SR_KEYMAP             = 1;
+    static final int SR_SYSTEM             = 5;
+    static final int SR_SET_WALLPAPER      = 7;
 
-    private static final int[] SROWS_MAIN = {
+    static final int[] SROWS_MAIN = {
             SR_HIDE_APPS, SR_KEYMAP, SR_SET_WALLPAPER, SR_SYSTEM };
 
     /** Label resource for a row id. */
-    private static int settingsRowLabelRes(int rowId) {
+    static int settingsRowLabelRes(int rowId) {
         switch (rowId) {
             case SR_HIDE_APPS:     return R.string.settings_row_manage_hidden;
             case SR_KEYMAP:        return R.string.settings_row_button_shortcuts;
@@ -710,7 +710,7 @@ public class LauncherActivity extends Activity {
     }
 
     /** Index of {@code rowId} within the MAIN page (0 if absent). */
-    private static int mainRowIndex(int rowId) {
+    static int mainRowIndex(int rowId) {
         for (int i = 0; i < SROWS_MAIN.length; i++) if (SROWS_MAIN[i] == rowId) return i;
         return 0;
     }
@@ -1366,7 +1366,7 @@ public class LauncherActivity extends Activity {
                 //    behaviour matches user expectations.
                 FrameLayout sp = settingsOverlay;
                 if (sp != null && sp.getVisibility() == View.VISIBLE) {
-                    hideSettingsPanel();
+                    SettingsPanel.hideSettingsPanel(this);
                     return;
                 }
                 // 3. Context menu / reorder mode open â exit it. The context
@@ -1761,7 +1761,7 @@ public class LauncherActivity extends Activity {
     public void onBackPressed() {
         FrameLayout sp = settingsOverlay;
         if (sp != null && sp.getVisibility() == View.VISIBLE) {
-            hideSettingsPanel(); return;
+            SettingsPanel.hideSettingsPanel(this); return;
         }
         // v1.5.0: drawer open â exit its Move mode, else close the drawer.
         AppDrawer d = drawer;
@@ -2083,359 +2083,22 @@ public class LauncherActivity extends Activity {
         return root;
     }
 
-    /** Build the reorder-mode context menu overlay on first use and add
-     *  it to the root view tree. Subsequent calls are no-ops â the overlay
-     *  is reused across every reorder session for the lifetime of the
-     *  activity.
-     *
-     *  <p>Deferred from {@link #buildLayout()} so cold-start does not pay
-     *  for the ~10 view allocations + 3 click-listener wiring of a feature
-     *  most users never trigger. The pattern matches the existing lazy
-     *  init for {@link #buildKeymapOverlay()}.
-     *
-     *  <p>Pre-condition for safe operation of {@link #showContextMenu(View)},
-     *  {@link #hideContextMenu()}, {@link #updateMenuHighlight()} â those
-     *  three already null-guard their entry, so a missed call here would
-     *  produce a silent no-op rather than an NPE. The single unique
-     *  call site is {@link RecyclingShelfView#enterReorderMode(int)},
-     *  which is the only path that transitions the activity into a state
-     *  where the overlay must be visible. */
-    void ensureMenuOverlay() {
-        if (menuOverlay != null) return;
-        FrameLayout r = root;
-        if (r == null) return;
 
-        menuOverlay = new FrameLayout(this) {
-            @Override public boolean onTouchEvent(MotionEvent ev) {
-                // Consume â prevents tap-through to shelf. Dismiss handled by dispatchTouchEvent.
-                return true;
-            }
-        };
-        FrameLayout.LayoutParams menuLp = new FrameLayout.LayoutParams(WRAP, WRAP);
-        menuLp.gravity = Gravity.TOP | Gravity.START;
-        menuOverlay.setLayoutParams(menuLp);
-        menuOverlay.setVisibility(View.GONE);
-        menuOverlay.setClipChildren(false);
-        menuOverlay.setClipToPadding(false);
 
-        android.widget.LinearLayout menuCol = new android.widget.LinearLayout(this);
-        menuCol.setOrientation(android.widget.LinearLayout.VERTICAL);
-        menuCol.setGravity(Gravity.CENTER_HORIZONTAL);
-        // Dark glass plate matches the keymap card exactly: deep slate with a
-        // hairline rim. Dropping the previous opaque-black plate gives the
-        // app context menu the same visual vocabulary as the rest of the UI.
-        android.graphics.drawable.GradientDrawable menuBg =
-                new android.graphics.drawable.GradientDrawable();
-        menuBg.setColor(0xF21A1A1F);
-        menuBg.setCornerRadius(dp(12));
-        menuBg.setStroke(1, 0x1AFFFFFF);
-        menuCol.setBackground(menuBg);
-        // Small inner padding so each rounded item-pill is inset from the
-        // card edge â otherwise a square selection would visually clash
-        // with the card's rounded outer corner.
-        menuCol.setPadding(dp(4), dp(4), dp(4), dp(4));
-        menuCol.setElevation(dp(8));
-
-        // Each menu item gets its OWN GradientDrawable as background so the
-        // selected highlight is a rounded pill (not a flat rectangle, which
-        // is what the previous setBackgroundColor call produced â and what
-        // looked clipped against the card's rounded outer corner).
-        // updateMenuHighlight just mutates the colour on these existing
-        // drawables; the rounded shape is fixed at construction time.
-        final int itemRadius = dp(8);
-
-        menuHide = new TextView(this);
-        menuHide.setText(R.string.menu_hide);
-        menuHide.setTextColor(Color.WHITE);
-        menuHide.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        menuHide.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        menuHide.setGravity(Gravity.CENTER);
-        menuHide.setPadding(dp(20), dp(11), dp(20), dp(11));
-        menuHide.setClickable(true);
-        menuHide.setFocusable(false);
-        menuHide.setContentDescription(getString(R.string.cd_hide_app));
-        android.graphics.drawable.GradientDrawable hBg =
-                new android.graphics.drawable.GradientDrawable();
-        hBg.setCornerRadius(itemRadius);
-        hBg.setColor(Color.TRANSPARENT);
-        menuHide.setBackground(hBg);
-        menuHide.setOnClickListener(v -> {
-            ReorderHost h = menuHost;
-            if (h != null) h.onMenuHide();
-        });
-
-        menuUninstall = new TextView(this);
-        menuUninstall.setText(R.string.menu_uninstall);
-        menuUninstall.setTextColor(0xFFFF6B6B);
-        menuUninstall.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        menuUninstall.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        menuUninstall.setGravity(Gravity.CENTER);
-        menuUninstall.setPadding(dp(20), dp(11), dp(20), dp(11));
-        menuUninstall.setClickable(true);
-        menuUninstall.setFocusable(false);
-        menuUninstall.setContentDescription(getString(R.string.cd_uninstall_app));
-        android.graphics.drawable.GradientDrawable uBg =
-                new android.graphics.drawable.GradientDrawable();
-        uBg.setCornerRadius(itemRadius);
-        uBg.setColor(Color.TRANSPARENT);
-        menuUninstall.setBackground(uBg);
-        menuUninstall.setOnClickListener(v -> {
-            ReorderHost h = menuHost;
-            if (h != null) h.onMenuUninstall();
-        });
-
-        menuAppInfo = new TextView(this);
-        menuAppInfo.setText(R.string.menu_app_info);
-        menuAppInfo.setTextColor(Color.WHITE);
-        menuAppInfo.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        menuAppInfo.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        menuAppInfo.setGravity(Gravity.CENTER);
-        menuAppInfo.setPadding(dp(20), dp(11), dp(20), dp(11));
-        menuAppInfo.setClickable(true);
-        menuAppInfo.setFocusable(false);
-        menuAppInfo.setContentDescription(getString(R.string.cd_open_app_info));
-        android.graphics.drawable.GradientDrawable iBg =
-                new android.graphics.drawable.GradientDrawable();
-        iBg.setCornerRadius(itemRadius);
-        iBg.setColor(Color.TRANSPARENT);
-        menuAppInfo.setBackground(iBg);
-        menuAppInfo.setOnClickListener(v -> {
-            ReorderHost h = menuHost;
-            if (h != null) h.onMenuAppInfo();
-        });
-
-        menuMove = new TextView(this);
-        menuMove.setText(R.string.menu_move);
-        menuMove.setTextColor(Color.WHITE);
-        menuMove.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        menuMove.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        menuMove.setGravity(Gravity.CENTER);
-        menuMove.setPadding(dp(20), dp(11), dp(20), dp(11));
-        menuMove.setClickable(true);
-        menuMove.setFocusable(false);
-        menuMove.setContentDescription(getString(R.string.cd_move_app_position));
-        android.graphics.drawable.GradientDrawable mBg =
-                new android.graphics.drawable.GradientDrawable();
-        mBg.setCornerRadius(itemRadius);
-        mBg.setColor(Color.TRANSPARENT);
-        menuMove.setBackground(mBg);
-        menuMove.setOnClickListener(v -> {
-            ReorderHost h = menuHost;
-            if (h != null) h.onMenuMove();
-        });
-
-        // Dividers removed â the rounded-pill selection state is enough to
-        // separate items visually, and removing them gives a cleaner
-        // menu with no horizontal noise.
-        android.widget.LinearLayout.LayoutParams itemLp =
-                new android.widget.LinearLayout.LayoutParams(dp(140), WRAP);
-        itemLp.bottomMargin = dp(2);
-        android.widget.LinearLayout.LayoutParams itemLp0 =
-                new android.widget.LinearLayout.LayoutParams(dp(140), WRAP);
-        itemLp0.bottomMargin = dp(2);
-        menuCol.addView(menuHide, itemLp0);
-        menuCol.addView(menuUninstall, itemLp);
-        android.widget.LinearLayout.LayoutParams itemLp2 =
-                new android.widget.LinearLayout.LayoutParams(dp(140), WRAP);
-        itemLp2.bottomMargin = dp(2);
-        menuCol.addView(menuAppInfo,   itemLp2);
-        menuCol.addView(menuMove,      new android.widget.LinearLayout.LayoutParams(dp(140), WRAP));
-
-        menuOverlay.addView(menuCol, new FrameLayout.LayoutParams(WRAP, WRAP));
-        r.addView(menuOverlay);
-    }
-
-    void showContextMenu(View cell) {
-        if (menuOverlay == null || menuHide == null || menuUninstall == null || menuAppInfo == null || menuMove == null) return;
-        // TV-input tiles can't be uninstalled or have an App-info page â hide
-        // those two rows so the menu shows only Hide + Move. Set BEFORE the
-        // measure below so the overlay sizes to the shorter list. menuNavSel
-        // then skips the hidden rows during D-pad navigation.
-        ReorderHost host = menuHost;
-        boolean inputMode = (host != null && host.menuAppIsInput());
-        int extraVis = inputMode ? View.GONE : View.VISIBLE;
-        menuUninstall.setVisibility(extraVis);
-        menuAppInfo.setVisibility(extraVis);
-        cell.getLocationOnScreen(menuCellLoc);
-        FrameLayout r = root; if (r == null) return;
-        r.getLocationOnScreen(menuRootLoc);
-        // Anchor to the cell's LAYOUT centre (where it ends up after the
-        // reorder-swap slide), not its current visual centre. The slide sets
-        // translationX = slidePx and animates back to 0 â getLocationOnScreen
-        // returns the post-translation visual position. If we anchored there,
-        // the menu would stick at the OLD cell position while the cell slides
-        // into the NEW one, ending up offset to one side of the moving icon.
-        // By subtracting translationX we anchor to the destination so the
-        // cell glides INTO the menu and they remain aligned.
-        // Scale is also applied around the centre pivot, so the layout centre
-        // = visual_top_left + width * scaleX / 2 (positionRing uses the same
-        // formula for the focus halo).
-        float sx = cell.getScaleX();
-        float tx = cell.getTranslationX();
-        float ty = cell.getTranslationY();
-        int cellCx    = (menuCellLoc[0] - menuRootLoc[0])
-                      + Math.round(cell.getWidth() * sx / 2f)
-                      - Math.round(tx);
-        int cellRelY  = (menuCellLoc[1] - menuRootLoc[1])
-                      - Math.round(ty);   // cell visual top in root coords, un-translated
-
-        int rW = r.getWidth()  > 0 ? r.getWidth()  : screenW;
-        int rH = r.getHeight() > 0 ? r.getHeight() : screenH;
-        menuOverlay.measure(
-                View.MeasureSpec.makeMeasureSpec(rW, View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(rH, View.MeasureSpec.AT_MOST));
-        int mw = menuOverlay.getMeasuredWidth();
-        int mh = menuOverlay.getMeasuredHeight();
-
-        int iconTopInRoot = cellRelY + (int)(cachedIcyOffset - bannerHpx / 2f);
-        int iconBotInRoot = iconTopInRoot + bannerHpx;
-
-        // Prefer above the icon; fall back to below if it would clip the top
-        int menuY = iconTopInRoot - dp(6) - mh;
-        boolean menuAbove = true;
-        if (menuY < dp(8)) {
-            menuY = iconBotInRoot + dp(6);
-            menuAbove = false;
-        }
-        // Clamp so it never escapes the bottom either
-        menuY = Math.min(menuY, r.getHeight() - mh - dp(8));
-        menuY = Math.max(menuY, dp(8));
-
-        int menuX = cellCx - mw / 2;
-        menuX = Math.max(dp(8), Math.min(menuX, r.getWidth() - mw - dp(8)));
-
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) menuOverlay.getLayoutParams();
-        lp.leftMargin = menuX; lp.topMargin = menuY;
-        lp.gravity = Gravity.TOP | Gravity.START;
-        menuOverlay.setLayoutParams(lp);
-
-        // Pivot: anchor the scale-up at the edge facing the icon so the menu
-        // appears to "pop out" of the focused cell rather than inflate from
-        // its own centre. Pivot X tracks the icon's horizontal centre relative
-        // to the overlay so off-centre menus (clamped to screen edge) still
-        // grow toward the right place.
-        float pivotX = (cellCx - menuX);
-        pivotX = Math.max(0f, Math.min(pivotX, mw));
-        menuOverlay.setPivotX(pivotX);
-        menuOverlay.setPivotY(menuAbove ? mh : 0f);
-
-        boolean wasVisible = menuOverlay.getVisibility() == View.VISIBLE;
-        menuOverlay.animate().cancel();
-        menuOverlay.setVisibility(View.VISIBLE);
-        if (!wasVisible) {
-            menuOverlay.setAlpha(0f);
-            menuOverlay.setScaleX(0.9f);
-            menuOverlay.setScaleY(0.9f);
-            menuOverlay.animate()
-                    .alpha(1f)
-                    .scaleX(1f).scaleY(1f)
-                    .setDuration(130)
-                    .setInterpolator(MENU_IN)
-                    .withLayer()
-                    .start();
-        } else {
-            // Already visible (e.g. re-anchored after a reorder swap) â just
-            // make sure the transform is at rest.
-            menuOverlay.setAlpha(1f);
-            menuOverlay.setScaleX(1f);
-            menuOverlay.setScaleY(1f);
-        }
-        updateMenuHighlight();
-    }
-
-    void hideContextMenu() {
-        if (menuOverlay == null) return;
-        if (menuOverlay.getVisibility() != View.VISIBLE) return;
-        final FrameLayout fm = menuOverlay;
-        fm.animate().cancel();
-        fm.animate()
-                .alpha(0f)
-                .scaleX(0.9f).scaleY(0.9f)
-                .setDuration(90)
-                .setInterpolator(MENU_OUT)
-                .withLayer()
-                .withEndAction(() -> {
-                    if (fm != menuOverlay) return;
-                    // Guard against the cancellation race: showContextMenu
-                    // cancels the in-flight fade-out, which on some Android
-                    // versions still runs withEndAction. Only commit GONE if
-                    // the fade actually reached its near-zero target.
-                    if (fm.getAlpha() > 0.05f) return;
-                    fm.setVisibility(View.GONE);
-                    // Reset transform so the next show() starts from a known state.
-                    fm.setAlpha(1f);
-                    fm.setScaleX(1f);
-                    fm.setScaleY(1f);
-                })
-                .start();
-    }
 
     /** Context-menu rows in topâbottom visual order. {@link #menuNavSel} walks
      *  these so UP/DOWN navigation and the input-mode row-skipping live in one
      *  place instead of being duplicated (and drifting) across the two cell
      *  key handlers. */
-    private static final int[] MENU_ROWS_FULL = {
+    static final int[] MENU_ROWS_FULL = {
             RecyclingShelfView.MENU_HIDE, RecyclingShelfView.MENU_UNINSTALL,
             RecyclingShelfView.MENU_APP_INFO, RecyclingShelfView.MENU_MOVE };
     /** Input tiles expose only Hide + Move (no Uninstall / App-info). */
-    private static final int[] MENU_ROWS_INPUT = {
+    static final int[] MENU_ROWS_INPUT = {
             RecyclingShelfView.MENU_HIDE, RecyclingShelfView.MENU_MOVE };
 
-    /** Next menu selection when navigating from {@code cur} by {@code dir}
-     *  ({@code -1} = UP toward Hide, {@code +1} = DOWN toward Move), clamped
-     *  at the ends and skipping the Uninstall / App-info rows when the menu is
-     *  acting on a TV input. Input-mode is read LIVE from the active host (not
-     *  a cached flag) so navigation can never run against a stale mode â the
-     *  dragged item is fixed while the menu is open, so this is O(1) and
-     *  stable. For a normal app this reproduces the previous hard-coded chain
-     *  exactly (Hide â Uninstall â App info â Move). */
-    int menuNavSel(int cur, int dir) {
-        boolean input = (menuHost != null && menuHost.menuAppIsInput());
-        int[] order = input ? MENU_ROWS_INPUT : MENU_ROWS_FULL;
-        int idx = 0;
-        for (int i = 0; i < order.length; i++) if (order[i] == cur) { idx = i; break; }
-        idx = Math.max(0, Math.min(order.length - 1, idx + dir));
-        return order[idx];
-    }
 
-    void updateMenuHighlight() {
-        ReorderHost h = menuHost; if (h == null) return;
-        if (menuHide == null || menuUninstall == null || menuAppInfo == null || menuMove == null) return;
-        int sel = h.menuSelection();
-        // Bright frosted-white pill for the selected item, mirroring the
-        // toolbar buttons & keymap rows. The selected item's text inverts
-        // to dark for contrast; non-destructive items invert to near-black,
-        // Uninstall keeps its red identity but darkens to read on white.
-        final int hlWhite = 0xFFEFEFEF;
-        // Each item's background was constructed as a GradientDrawable with
-        // a fixed corner radius (see buildLayout) â we mutate the colour on
-        // those existing drawables so the rounded shape never changes.
-        setMenuItemBg(menuHide,      sel == RecyclingShelfView.MENU_HIDE      ? hlWhite : Color.TRANSPARENT);
-        setMenuItemBg(menuUninstall, sel == RecyclingShelfView.MENU_UNINSTALL ? hlWhite : Color.TRANSPARENT);
-        setMenuItemBg(menuAppInfo,   sel == RecyclingShelfView.MENU_APP_INFO  ? hlWhite : Color.TRANSPARENT);
-        setMenuItemBg(menuMove,      sel == RecyclingShelfView.MENU_MOVE      ? hlWhite : Color.TRANSPARENT);
-        menuHide     .setTextColor(sel == RecyclingShelfView.MENU_HIDE      ? 0xFF111114 : 0xCCFFFFFF);
-        menuUninstall.setTextColor(sel == RecyclingShelfView.MENU_UNINSTALL ? 0xFFC0202A : 0xCCFF6B6B);
-        menuAppInfo  .setTextColor(sel == RecyclingShelfView.MENU_APP_INFO  ? 0xFF111114 : 0xCCFFFFFF);
-        menuMove     .setTextColor(sel == RecyclingShelfView.MENU_MOVE      ? 0xFF111114 : 0xCCFFFFFF);
-    }
 
-    /** Updates the colour of an item's existing rounded GradientDrawable
-     *  background WITHOUT replacing it (which is what setBackgroundColor
-     *  would do, losing the corner radius). Falls back to a fresh rounded
-     *  drawable if the item somehow lost its background. */
-    private void setMenuItemBg(TextView tv, int color) {
-        android.graphics.drawable.Drawable d = tv.getBackground();
-        if (d instanceof android.graphics.drawable.GradientDrawable) {
-            ((android.graphics.drawable.GradientDrawable) d).setColor(color);
-            return;
-        }
-        android.graphics.drawable.GradientDrawable g =
-                new android.graphics.drawable.GradientDrawable();
-        g.setCornerRadius(dp(8));
-        g.setColor(color);
-        tv.setBackground(g);
-    }
 
     private View buildNetBtn(int sz) {
         View v = new View(this) {
@@ -2621,7 +2284,7 @@ public class LauncherActivity extends Activity {
         applyPillStyle(v);
         v.setOnClickListener(view -> {
             view.playSoundEffect(SoundEffectConstants.CLICK);
-            showSettingsPanel();
+            SettingsPanel.showSettingsPanel(this);
         });
         // Long-press â general system Settings. The most common
         // destination from the panel and the muscle-memory shortcut
@@ -2724,7 +2387,7 @@ public class LauncherActivity extends Activity {
      *  one gesture away from the most-used first-tier shortcut. Falls
      *  back to a toast if the device has no Settings activity (very
      *  unusual, mostly stripped Android Auto / kiosk ROMs). */
-    private void openSystemSettings() {
+    void openSystemSettings() {
         try {
             startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception ignored) {
@@ -3658,7 +3321,7 @@ public class LauncherActivity extends Activity {
         FrameLayout sp = settingsOverlay;
         if (sp != null && sp.getVisibility() == View.VISIBLE) {
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                if (handleSettingsKey(event.getKeyCode())) return true;
+                if (SettingsPanel.handleSettingsKey(this, event.getKeyCode())) return true;
                 return super.dispatchKeyEvent(event);
             }
             // Non-DOWN (KEY_UP / multiple): mirror the keymap overlay's
@@ -3765,373 +3428,16 @@ public class LauncherActivity extends Activity {
         return false;
     }
 
-    /** Equalise every settings-panel row's width to the widest measured
-     *  row. Same pattern as {@code equalizeKeymapRowWidths} on the keymap
-     *  card. Eliminates the right-side dead space the v1.3.0 initial
-     *  design left when {@code FrameLayout.LayoutParams(dp(252), WRAP)}
-     *  forced every row to a fixed-width column regardless of content.
-     *  Indicators stay aligned at the right edge across all rows because
-     *  every row ends at the same x. Called once after the panel is
-     *  built (post-layout via {@link View#post}); the row widths don't
-     *  drift after that since the rows are i18n-static
-     *  {@code String} resources. */
-    private void equalizeSettingsRowWidths(android.widget.LinearLayout col) {
-        int max = 0;
-        for (int i = 0; i < col.getChildCount(); i++) {
-            View child = col.getChildAt(i);
-            if (!(child instanceof android.widget.LinearLayout)) continue;
-            child.measure(
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-            int w = child.getMeasuredWidth();
-            if (w > max) max = w;
-        }
-        if (max <= 0) return;
-        for (int i = 0; i < col.getChildCount(); i++) {
-            View child = col.getChildAt(i);
-            if (!(child instanceof android.widget.LinearLayout)) continue;
-            android.view.ViewGroup.LayoutParams lp = child.getLayoutParams();
-            if (lp == null) continue;
-            lp.width = max;
-            child.setLayoutParams(lp);
-        }
-    }
 
     // ââ Settings panel build / show / hide / refresh / activate âââââââââ
 
-    /** Lazy-build the settings panel on first {@link #showSettingsPanel}.
-     *  Re-used across opens. Same plate / row / animation primitives as
-     *  the keymap overlay â only the row count and content differ. */
-    private void buildSettingsPanel() {
-        FrameLayout r = root; if (r == null) return;
-        FrameLayout ov = new FrameLayout(this) {
-            @Override public boolean onTouchEvent(MotionEvent ev) {
-                // Tap-outside-the-card dismisses, matching the keymap
-                // card and context-menu UX.
-                if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-                    android.widget.LinearLayout c = settingsCard;
-                    if (c != null) {
-                        float x = ev.getX(), y = ev.getY();
-                        float l = c.getX(), t = c.getY();
-                        float rt = l + c.getWidth(), b = t + c.getHeight();
-                        if (x < l || x > rt || y < t || y > b) {
-                            hideSettingsPanel();
-                            return true;
-                        }
-                    }
-                }
-                return super.onTouchEvent(ev);
-            }
-        };
-        ov.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
-        ov.setVisibility(View.GONE);
-        // The dim is provided by the shared overlayBackdrop view; this
-        // overlay is a transparent click-catcher only. See
-        // ensureOverlayBackdropVisible / dismissOverlayBackdropIfIdle.
-        ov.setClickable(true);
-        ov.setFocusable(true);
-
-        // Card â matches the keymap card's plate, rim, and corner radius.
-        android.widget.LinearLayout card = new android.widget.LinearLayout(this);
-        card.setOrientation(android.widget.LinearLayout.VERTICAL);
-        android.graphics.drawable.GradientDrawable cardBg =
-                new android.graphics.drawable.GradientDrawable();
-        cardBg.setColor(0xF21A1A1F);                          // deep slate
-        cardBg.setStroke(Math.max(1, dp(1) / 2), 0x1AFFFFFF); // 1 dp hairline rim
-        cardBg.setCornerRadius(dp(18));
-        card.setBackground(cardBg);
-        card.setPadding(dp(8), dp(7), dp(8), dp(7));
-        card.setClipChildren(false);
-        card.setClipToPadding(false);
-
-        // Vertical column of 5 rows.
-        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
-        col.setOrientation(android.widget.LinearLayout.VERTICAL);
-        col.setClipChildren(false);
-        col.setClipToPadding(false);
-
-        card.addView(col, new android.widget.LinearLayout.LayoutParams(WRAP, WRAP));
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(WRAP, WRAP);
-        cardLp.gravity = Gravity.TOP | Gravity.END;
-        card.setLayoutParams(cardLp);
-        ov.addView(card);
-        r.addView(ov);
-        settingsOverlay = ov;
-        settingsCard    = card;
-        settingsColumn  = col;
-        rebuildSettingsColumn();
-    }
-
-    /** (Re)build the row column for the current {@link #settingsPage}. Each row
-     *  is a label plus an optional right-side state indicator; click listeners
-     *  map the row's position to its page row-id. Width equalisation runs
-     *  post-layout so indicators line up and the card hugs the longest label.
-     *  Called on first build and whenever the page changes (main â sub-view). */
-    private void rebuildSettingsColumn() {
-        final android.widget.LinearLayout col = settingsColumn;
-        if (col == null) return;
-        col.removeAllViews();
-        for (int rowId : SROWS_MAIN) {
-            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
-            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(10), dp(7), dp(10), dp(7));
-            android.graphics.drawable.GradientDrawable rowBg =
-                    new android.graphics.drawable.GradientDrawable();
-            rowBg.setCornerRadius(dp(9));
-            rowBg.setColor(Color.TRANSPARENT);
-            row.setBackground(rowBg);
-
-            TextView label = new TextView(this);
-            label.setText(settingsRowLabelRes(rowId));
-            label.setTextColor(0xCCFFFFFF);
-            label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-            label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            label.setSingleLine(true);
-            label.setEllipsize(TextUtils.TruncateAt.END);
-            android.widget.LinearLayout.LayoutParams labelLp =
-                    new android.widget.LinearLayout.LayoutParams(WRAP, WRAP);
-            labelLp.setMarginEnd(0);
-            row.addView(label, labelLp);
 
 
-            android.widget.LinearLayout.LayoutParams rowLp =
-                    new android.widget.LinearLayout.LayoutParams(WRAP, WRAP);
-            rowLp.bottomMargin = dp(2);
-            col.addView(row, rowLp);
-        }
-        // Click support: tap moves the cursor to the row, then activates it.
-        for (int i = 0; i < col.getChildCount(); i++) {
-            final int idx = i;
-            View row = col.getChildAt(i);
-            row.setClickable(true);
-            row.setOnClickListener(v -> {
-                v.playSoundEffect(SoundEffectConstants.CLICK);
-                settingsSelectedRow = idx;
-                refreshSettingsRows();
-                activateSettingsAt(idx);
-            });
-        }
-        // Equalise widths post-layout so each row's measure pass has run.
-        col.post(() -> {
-            if (col != settingsColumn) return;
-            equalizeSettingsRowWidths(col);
-        });
-    }
 
-    /** Animate the panel in as a dropdown under the gear toolbar pill.
-     *  Same anchor logic as {@link #showKeymapOverlay} so both surfaces
-     *  appear to fall out of the same icon â but the keymap card's anchor
-     *  resolves against the gear too, so opening keymap from inside the
-     *  settings panel keeps the visual continuity. */
-    void showSettingsPanel() {
-        if (destroyed) return;
-        if (settingsOverlay == null) buildSettingsPanel();
-        FrameLayout ov = settingsOverlay;
-        final android.widget.LinearLayout card = settingsCard;
-        if (ov == null || card == null) return;
 
-        // Hide focus ring â it belongs to the shelf which is now logically
-        // behind the panel.
-        RingView rv = ringView; if (rv != null) rv.setVisibility(View.INVISIBLE);
 
-        // Bring up the shared dim backdrop. Idempotent â when this is
-        // called as part of a settings â keymap â settings round-trip
-        // the backdrop is already at full alpha and this call is a
-        // no-op, so the dim level stays constant.
-        ensureOverlayBackdropVisible();
 
-        // Always open on the MAIN page (the panel may have been closed while
-        // on a sub-view). Rebuild, then land the cursor on the row a
-        // drill-through restores to (set by the activation handler before it
-        // called hideSettingsPanel); reset the pending cursor so the NEXT
-        // fresh open from the gear starts at the top row.
-        rebuildSettingsColumn();
-        settingsSelectedRow = mainRowIndex(pendingSettingsCursor);
-        pendingSettingsCursor = SR_HIDE_APPS;
-        refreshSettingsRows();
 
-        // Anchor the card just below the gear toolbar pill â shared
-        // helper since the keymap card uses the identical math.
-        anchorCardUnderGear(card, dp(78), dp(20));
-
-        ov.setVisibility(View.VISIBLE);
-        ov.bringToFront();
-        ov.requestFocus();
-
-        // Drop-down animation: same shape and timing as the keymap card so
-        // both surfaces feel like the same primitive opening from the same
-        // pill.
-        card.animate().cancel();
-        card.setAlpha(0f);
-        card.setScaleX(0.94f); card.setScaleY(0.86f);
-        card.setTranslationY(-dp(6));
-        card.post(() -> {
-            if (card != settingsCard) return;
-            card.setPivotX(card.getWidth());
-            card.setPivotY(0f);
-            card.animate()
-                    .alpha(1f)
-                    .scaleX(1f).scaleY(1f)
-                    .translationY(0f)
-                    .setDuration(160)
-                    .setInterpolator(MENU_IN)
-                    .withLayer()
-                    .start();
-        });
-    }
-
-    /** Animate the panel out and restore focus to the gear pill. */
-    private void hideSettingsPanel() {
-        final FrameLayout ov = settingsOverlay;
-        final android.widget.LinearLayout card = settingsCard;
-        if (ov == null) return;
-        if (card != null) {
-            card.animate().cancel();
-            card.animate()
-                    .alpha(0f)
-                    .scaleX(0.96f).scaleY(0.9f)
-                    .translationY(-dp(4))
-                    .setDuration(110)
-                    .setInterpolator(MENU_OUT)
-                    .withLayer()
-                    .withEndAction(() -> {
-                        if (ov != settingsOverlay) return;
-                        ov.setVisibility(View.GONE);
-                        // Drop the dim only if no other overlay is
-                        // logically open (covers the immediate-close
-                        // case AND the settings â keymap transition
-                        // where the keymap card has already taken
-                        // over the modal flow).
-                        dismissOverlayBackdropIfIdle();
-                    })
-                    .start();
-        } else {
-            ov.setVisibility(View.GONE);
-            dismissOverlayBackdropIfIdle();
-        }
-        // Restore focus to the gear pill so the user lands back where
-        // they triggered the panel. Falls through to the WiFi pill if
-        // the gear has been GC'd (paranoia â it is held as a field).
-        View mb = mapperBtnView;
-        if (mb != null) mb.requestFocus();
-        else {
-            View nb = netBtn;
-            if (nb != null) nb.requestFocus();
-        }
-    }
-
-    /** Repaint each row to reflect {@link #settingsSelectedRow} and the
-     *  current {@link #showClock} toggle state. Cheap â five rows, each
-     *  a small LinearLayout with two children. The "selected" row gets a
-     *  bright frosted-white pill and dark text + dark indicator; idle
-     *  rows get transparent backgrounds and light-grey text. */
-    private void refreshSettingsRows() {
-        android.widget.LinearLayout col = settingsColumn;
-        if (col == null) return;
-        final int hlWhite = 0xFFEFEFEF;
-        final int idleBg  = Color.TRANSPARENT;
-        final int idleTx  = 0xCCFFFFFF;
-        final int selTx   = 0xFF111114;
-        for (int i = 0; i < col.getChildCount(); i++) {
-            View child = col.getChildAt(i);
-            if (!(child instanceof android.widget.LinearLayout)) continue;
-            android.widget.LinearLayout row = (android.widget.LinearLayout) child;
-            boolean sel = (i == settingsSelectedRow);
-            // Background â mutate the existing GradientDrawable so the
-            // 9 dp corner radius is preserved across paints. Wrapping in
-            // setBackgroundColor would clobber the drawable.
-            android.graphics.drawable.Drawable bg = row.getBackground();
-            if (bg instanceof android.graphics.drawable.GradientDrawable) {
-                ((android.graphics.drawable.GradientDrawable) bg)
-                        .setColor(sel ? hlWhite : idleBg);
-            }
-            View labelView     = row.getChildAt(0);
-            if (labelView instanceof TextView) {
-                ((TextView) labelView).setTextColor(sel ? selTx : idleTx);
-            }
-        }
-        // Re-equalise row widths after any indicator text change so the card
-        // never clips the indicator (e.g. stepping duration from "< 45s >"
-        // to "< 1 min >" â different text widths). Cheap: just measures and
-        // sets LayoutParams on the already-built views, no inflation.
-        col.post(() -> {
-            if (col != settingsColumn) return;
-            equalizeSettingsRowWidths(col);
-        });
-    }
-
-    /** D-pad / OK / Back navigation inside the settings panel. Returns
-     *  {@code true} when handled, the activity-level dispatcher relays
-     *  every other key to {@code super.dispatchKeyEvent} so volume /
-     *  power / media keys reach the platform unchanged. */
-    private boolean handleSettingsKey(int kc) {
-        int n = SROWS_MAIN.length;
-        switch (kc) {
-            case KeyEvent.KEYCODE_DPAD_UP:
-                if (n > 0) settingsSelectedRow = (settingsSelectedRow - 1 + n) % n;
-                refreshSettingsRows(); return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (n > 0) settingsSelectedRow = (settingsSelectedRow + 1) % n;
-                refreshSettingsRows(); return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                return true;   // swallow (panel is modal)
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-            case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_BUTTON_A:
-                activateSettingsAt(settingsSelectedRow);
-                return true;
-            case KeyEvent.KEYCODE_BACK:
-            case KeyEvent.KEYCODE_ESCAPE:
-                // BACK on a sub-page returns to the main list; on the main
-                // list it closes the panel.
-                hideSettingsPanel();
-                return true;
-        }
-        // Allow volume / power / media to pass through; swallow other
-        // keys so they don't bleed to the shelf underneath.
-        if (KeymapOverlay.isLetThroughKey(kc)) return false;
-        return true;
-    }
-
-    /** Activate the row at {@code index} on the current page. */
-    private void activateSettingsAt(int index) {
-        int[] rows = SROWS_MAIN;
-        if (index < 0 || index >= rows.length) return;
-        activateSettingsRowId(rows[index]);
-    }
-
-    /** Execute the action bound to a settings row id. */
-    private void activateSettingsRowId(int rowId) {
-        switch (rowId) {
-            case SR_HIDE_APPS:
-                // Hand off to the keymap card's HIDE mode (returns here on Back).
-                pendingSettingsCursor       = SR_HIDE_APPS;
-                keymapOpenedFromSettings    = true;
-                hideManagerSkipSlotsOnExit  = true;
-                hideSettingsPanel();
-                KeymapOverlay.showKeymapOverlay(this);
-                KeymapOverlay.enterHideManager(this);
-                break;
-            case SR_KEYMAP:
-                pendingSettingsCursor    = SR_KEYMAP;
-                keymapOpenedFromSettings = true;
-                hideSettingsPanel();
-                KeymapOverlay.showKeymapOverlay(this);
-                break;
-            case SR_SYSTEM:
-                hideSettingsPanel();
-                openSystemSettings();
-                break;
-            case SR_SET_WALLPAPER:
-                hideSettingsPanel();
-                openStoragePicker();
-                break;
-            default:
-                break;
-        }
-    }
 
 
     void preWarmIcon(AppInfo app) {
@@ -4522,7 +3828,7 @@ public class LauncherActivity extends Activity {
     }
 
     @SuppressWarnings("deprecation")
-    private void openStoragePicker() {
+    void openStoragePicker() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.setType("image/*"); i.addCategory(Intent.CATEGORY_OPENABLE);
         i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
