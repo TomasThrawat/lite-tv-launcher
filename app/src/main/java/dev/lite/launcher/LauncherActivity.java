@@ -239,45 +239,10 @@ public class LauncherActivity extends Activity {
     // clockHandler). The clock runnable is the only "named" callback; we
     // use clockTick as the token for removeCallbacks.
     final Handler uiHandler    = new Handler(Looper.getMainLooper());
-    private       boolean clockRunning = false;
-
-    // Clock formatter encapsulates all the per-tick allocation hygiene
-    // (Calendar reuse, char[8] digit buffer, SpannableStringBuilder, AM/PM
-    // spans). Pulled out of the activity into {@link ClockFormatter} â
-    // the activity now only deals with scheduling / TextView wiring.
-    private final ClockFormatter clockFmt = new ClockFormatter();
-    // Tracks the system 12/24-hour preference; re-detected in startClock()
-    // so a change in Settings â Date & time is picked up on the next
-    // onResume without a ContentObserver.
-    private boolean is24Hour   = false;
 
 
-    private final Runnable clockTick = new Runnable() {
-        @Override public void run() {
-            if (destroyed || !clockRunning) return;
-            long now = System.currentTimeMillis();
-            tickClock(now);
-            // Schedule the next tick for the next minute boundary, with a
-            // tiny 50 ms cushion so we land just AFTER :00 rather than just
-            // before (avoids a tick firing twice in the same minute on a
-            // slightly-fast wall-clock). See {@link ClockFormatter#nextMinuteDelay}.
-            uiHandler.postDelayed(this, ClockFormatter.nextMinuteDelay(now));
-        }
-    };
 
-    /** Refresh the clock TextView. Updates the digits on the minute boundary
-     *  with no fade animation â simpler and stabler. The {@link #showClock}
-     *  preference gates everything: when off the method short-circuits
-     *  before any allocation or canvas-touching work. When on, the
-     *  formatter renders with the locale-aware short day-of-week prefix
-     *  (the time + date toggle is bundled in v1.3.0 so a single user
-     *  preference controls both). */
-    private void tickClock(long now) {
-        TextView cv = clockView;
-        if (cv == null) return;
-        if (!clockFmt.shouldRepaint(now, true, is24Hour)) return; // no visible change
-        cv.setText(clockFmt.format(now, true, is24Hour), TextView.BufferType.SPANNABLE);
-    }
+
 
     // Volatile because these fields are nulled on the UI thread inside
     // {@link #onDestroy} and dereferenced on background workers
@@ -341,8 +306,10 @@ public class LauncherActivity extends Activity {
      *  the user has any hidden apps configured. UI thread only â
      *  no synchronisation needed. */
     final ArrayList<AppInfo> visibleScratch = new ArrayList<>();
+    private final SystemEvents systemEvents = new SystemEvents(this);
 
-    private boolean pkgChangedWhilePaused = false;
+
+    boolean pkgChangedWhilePaused = false;
     /** Packages flagged by {@link #packageReceiver} as REPLACED / CHANGED
      *  whose icons must be re-decoded on the next reconcile. Cleared after
      *  the reconcile consumes it. UI-thread only â no synchronisation. */
@@ -366,7 +333,7 @@ public class LauncherActivity extends Activity {
      *  triggers the resume-time reconcile so no broadcast is missed.
      *
      *  <p>UI-thread only â no synchronisation needed. */
-    private boolean uiPaused = false;
+    boolean uiPaused = false;
     /** v1.5.x: set in {@link #onPause} when the drawer was open at pause time,
      *  consumed in {@link #onResume}. We DEFER the drawer teardown (restore
      *  shelf + rebuild home row) to resume so that launching an app from the
@@ -721,144 +688,7 @@ public class LauncherActivity extends Activity {
                 }
             };
 
-    /** Refresh the visible clock the moment the device clock advances â
-     *  user changed the time manually, crossed a timezone boundary
-     *  (flight, train), or DST flipped. Without this receiver the clock
-     *  could show the old time for up to 60 seconds (until the next
-     *  minute-aligned tick fires). The receiver is registered ONLY while
-     *  the launcher is in the foreground (registered in {@link #onResume},
-     *  unregistered in {@link #onPause}) â it has no business waking the
-     *  process when the user is somewhere else. */
-    private final BroadcastReceiver timeReceiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context ctx, Intent intent) {
-            if (destroyed) return;
-            // ACTION_TIME_CHANGED also fires when the user flips Settings â
-            // Date & time â "Use 24-hour format", not just on a manual
-            // clock/timezone change. startClock() already re-detects this
-            // on every onResume, but some TV boxes expose a quick-settings
-            // overlay that can flip the toggle WITHOUT pausing the launcher
-            // â re-checking here means that case is picked up immediately
-            // too, instead of waiting for the next resume.
-            boolean detected = DateFormat.is24HourFormat(ctx);
-            if (detected != is24Hour) is24Hour = detected;
-            // Reset the per-minute idempotency sentinel so the next paint
-            // is unconditional, then paint and re-anchor the next tick to
-            // the (possibly NEW) minute boundary. tickClock walks through
-            // the no-op guard internally; calling it here also covers the
-            // "minute boundary in the OLD timezone is 7 minutes off the
-            // boundary in the NEW timezone" case where the next scheduled
-            // tick would otherwise have fired at the wrong instant.
-            //
-            // The Calendar backing ClockFormatter captures a TimeZone
-            // reference once at construction and never re-queries
-            // TimeZone.getDefault() on its own -- only an explicit
-            // setTimeZone() call picks up a real zone change (a different
-            // Olson ID: the box moved, or a Google TV re-detected
-            // location). Routine DST does NOT need this -- it's computed
-            // dynamically off the same TimeZone object based on the date,
-            // so an existing Calendar already handles a spring-forward /
-            // fall-back correctly on its own. Without this call, the
-            // reset()+repaint below still fired on a real timezone change
-            // but rendered the wrong (old-zone) time.
-            clockFmt.setTimeZone(java.util.TimeZone.getDefault());
-            clockFmt.reset();
-            long now = System.currentTimeMillis();
-            tickClock(now);
-            if (clockRunning) {
-                uiHandler.removeCallbacks(clockTick);
-                uiHandler.postDelayed(clockTick, ClockFormatter.nextMinuteDelay(now));
-            }
-        }
-    };
-    /** Tracks whether {@link #timeReceiver} is currently registered so the
-     *  unregister call in {@link #onPause} is idempotent against the
-     *  rare double-resume / double-pause sequences some TV ROMs emit
-     *  during fast configuration transitions. */
-    private boolean timeReceiverRegistered = false;
 
-    private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
-        @Override public void onReceive(Context ctx, Intent intent) {
-            String action = intent.getAction();
-            // Invalidate per-package caches on REPLACED / CHANGED / REMOVED.
-            // PACKAGE_REPLACED  â app upgrade; the icon may have changed.
-            // PACKAGE_CHANGED   â components enabled/disabled etc; same.
-            // PACKAGE_REMOVED   â uninstall; clean up the disk cache so
-            //                     orphan icon files don't accumulate
-            //                     (in-memory cache is invalidated for free
-            //                     on the next loadApps reconcile).
-            // PACKAGE_ADDED is intentionally absent â there's nothing to
-            // invalidate (no entry yet); the loadApps reconcile picks up
-            // the new package and warms the cache normally.
-            if (Intent.ACTION_PACKAGE_REPLACED.equals(action)
-                    || Intent.ACTION_PACKAGE_CHANGED.equals(action)
-                    || Intent.ACTION_PACKAGE_REMOVED.equals(action)) {
-                Uri data = intent.getData();
-                if (data != null) {
-                    // SSP is documented non-null for "package:" URIs but
-                    // malformed broadcasts on stripped-down ROMs have been
-                    // observed returning null. Guard before calling cache /
-                    // inflight removers â those would NPE on a null key
-                    // and bubble up through the BroadcastReceiver, which
-                    // the system treats as a misbehaving receiver and may
-                    // tear the launcher down.
-                    String pkg = data.getSchemeSpecificPart();
-                    if (pkg != null) {
-                        if (iconCache != null) iconCache.remove(pkg);
-                        iconInflight.remove(pkg);
-                        // Mirror the invalidation to the banner tile so a
-                        // replaced app's tile re-renders too (v1.5.0).
-                        if (bannerCache != null) bannerCache.remove(pkg);
-                        bannerInflight.remove(pkg);
-                        // Flag for icon re-decode on the next reconcile.
-                        // The disk delete below is queued on the write
-                        // executor; the reconcile's preWarmIcon runs later
-                        // so its tryRead misses and re-decodes the fresh icon.
-                        pendingIconInvalidations.add(pkg);
-                        // Mirror invalidation to the on-disk cache so a
-                        // stale icon does not survive a package replace
-                        // / uninstall. Best-effort delete on the write
-                        // executor; the in-memory cache.remove above
-                        // already prevents serving the stale bitmap, so
-                        // a delete failure is bounded to one transient
-                        // disk read of the stale bytes.
-                        IconDiskCache dc = iconDiskCache;
-                        if (dc != null) dc.delete(pkg);
-                    }
-                }
-            }
-            pkgChangedWhilePaused = true;
-            // Invalidate cached picker chip strip â its identities can no
-            // longer be trusted to match the in-memory appList after a
-            // package install / remove / replace. Same applies to the
-            // hide-manager toggle rows. Slot rows must be re-measured
-            // because a relabelled package can change the equalised width.
-            // These invalidations run regardless of pause state because
-            // the next overlay open (whenever it happens) needs them.
-            keymapPickerBuiltSize = -1;
-            keymapHideBuiltSize   = -1;
-            keymapRowsNeedEqualize = true;
-            // v1.4.3 audit: skip the deferred reconcile while the
-            // activity is paused. The {@link #pkgChangedWhilePaused}
-            // flag set above triggers the same reconcile in the next
-            // {@link #onResume}, so no broadcast is missed â but doing
-            // the work now (while no human is looking) costs ~50â250 ms
-            // of CPU per broadcast and pins the launcher process in
-            // memory past the broadcast (the looper's pending message
-            // holds a strong reference to the activity). On a TV ROM
-            // that processes 5â10 background package updates per day,
-            // this is several seconds of avoidable CPU + several MB of
-            // avoidable memory pressure on the system's process LRU.
-            // The trade-off is that the user-visible reconcile happens
-            // on resume instead of pre-resume; the latency is amortised
-            // against the resume animation and bounded by the existing
-            // {@code appsLoading} guard.
-            if (uiPaused) return;
-            RecyclingShelfView s = shelf;
-            if (s == null) return;
-            s.removeCallbacks(pkgReloadRunnable);
-            s.postDelayed(pkgReloadRunnable, 400);
-        }
-    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -901,7 +731,7 @@ public class LauncherActivity extends Activity {
         hideSystemUI();
         loadWallpaper();
         AppLoading.loadApps(this);
-        registerPkgReceiver();
+        systemEvents.registerPackageReceiver();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Predictive-back routes BACK gestures here INSTEAD of through
             // dispatchKeyEvent / onBackPressed on supported devices. The
@@ -969,8 +799,8 @@ public class LauncherActivity extends Activity {
         // for the full rationale.
         uiPaused = false;
         hideSystemUI();
-        startClock();
-        registerTimeReceiver();
+        systemEvents.startClock();
+        systemEvents.registerTimeReceiver();
         Toolbar.registerNetworkCallback(this);   // live WiFi-state for the netBtn glyph
         Toolbar.refreshWifiState(this);          // pick up any change while we were away
         // Wallpaper slideshow: resume the foreground rotation timer, and (once
@@ -1090,8 +920,8 @@ public class LauncherActivity extends Activity {
         // never observes a stale value during a tight resume / pause
         // race. See {@link #uiPaused} for the full rationale.
         uiPaused = true;
-        stopClock();
-        unregisterTimeReceiver();
+        systemEvents.stopClock();
+        systemEvents.unregisterTimeReceiver();
         // v1.5.x: if the drawer is open when we pause, persist any in-progress
         // move, but DO NOT restore the home shelf here. Repainting the home
         // screen now puts it into the frame the system snapshots for the
@@ -1126,10 +956,10 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onDestroy() {
         destroyed = true;
-        stopClock();
+        systemEvents.stopClock();
         uiHandler.removeCallbacksAndMessages(null);
-        unregisterPkgReceiver();
-        unregisterTimeReceiver();
+        systemEvents.unregisterPackageReceiver();
+        systemEvents.unregisterTimeReceiver();
         Toolbar.unregisterNetworkCallback(this);
         // Cancel any in-flight toast. Toast.makeText(this, ...) holds a
         // strong reference to the activity through its TN binder on older
@@ -1391,9 +1221,8 @@ public class LauncherActivity extends Activity {
             // Force-refresh: ClockFormatter's "last shown minute" sentinel
             // is reset so tickClock paints unconditionally (the per-minute
             // idempotency guard would otherwise skip the redraw).
-            clockFmt.reset();
             cv.setAlpha(1f);
-            tickClock(System.currentTimeMillis());
+            systemEvents.repaintClock();
         }
     }
 
@@ -2216,29 +2045,7 @@ public class LauncherActivity extends Activity {
         if (cv != null && cv.isAttachedToWindow() && cv.getWidth() > 0) positionRing(cv);
     }
 
-    private void startClock() {
-        // Re-detect system 12/24-hour preference on every resume.  The user
-        // may have changed Settings â Date & time while away; we pick up the
-        // new value here without requiring a ContentObserver.
-        boolean detected = DateFormat.is24HourFormat(this);
-        if (detected != is24Hour) {
-            is24Hour = detected;
-            clockFmt.reset(); // force repaint with new hour format
-        }
-        TextView cv = clockView;
-        if (cv != null) cv.setVisibility(View.VISIBLE);
-        if (!clockRunning) {
-            clockRunning = true;
-            // Fresh start â reset the minute tracker so the very first paint
-            // uses the no-fade cold-render path (no spurious pulse on entry).
-            clockFmt.reset();
-            long now = System.currentTimeMillis();
-            tickClock(now);
-            uiHandler.postDelayed(clockTick, ClockFormatter.nextMinuteDelay(now));
-        }
-    }
 
-    private void stopClock() { clockRunning = false; uiHandler.removeCallbacks(clockTick); }
 
     // Wallpaper subsystem â the entire bitmap-loading / cross-fade / decode
     // state machine lives in {@link WallpaperController}. The controller is
@@ -2284,80 +2091,9 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private void registerPkgReceiver() {
-        IntentFilter f = new IntentFilter();
-        f.addAction(Intent.ACTION_PACKAGE_ADDED); f.addAction(Intent.ACTION_PACKAGE_REMOVED);
-        f.addAction(Intent.ACTION_PACKAGE_CHANGED); f.addAction(Intent.ACTION_PACKAGE_REPLACED);
-        f.addDataScheme("package");
-        // Best-effort registration. Hardened TV ROMs (and rare cases after
-        // a system_server restart) have been observed throwing
-        // SecurityException out of registerReceiver even though the
-        // launcher is the active home and the receiver is RECEIVER_NOT_EXPORTED.
-        // Without this catch the throwable bubbles up through onCreate
-        // and the activity dies before setContentView's view tree is
-        // visible â which on TV ROMs flashes the system home picker.
-        // Catching here lets the launcher come up; the user-visible
-        // consequence is that package-add / -remove won't auto-refresh
-        // the shelf until the next onResume (which retries the listener
-        // wiring via the standard lifecycle).
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-                registerReceiver(packageReceiver, f, Context.RECEIVER_NOT_EXPORTED);
-            else
-                registerReceiver(packageReceiver, f);
-        } catch (SecurityException | IllegalStateException ignored) {
-            // logged via CrashLogger if it fires anywhere above this frame
-        }
-    }
 
-    private void unregisterPkgReceiver() {
-        // Catch IllegalArgumentException for "receiver not registered"
-        // (the normal case if registration above failed) AND catch
-        // SecurityException for parity with the register path on the
-        // same hardened ROMs that throw on the receive side.
-        try { unregisterReceiver(packageReceiver); }
-        catch (IllegalArgumentException | SecurityException ignored) {}
-    }
 
-    /** Register {@link #timeReceiver} for the system's clock-change
-     *  broadcasts. Idempotent â the registered flag prevents double
-     *  registration on rapid {@code onResume â onResume} paths some TV
-     *  ROMs emit during fast configuration transitions (the same shape
-     *  of bug the {@code globalFocusListener} dedupe defends against). */
-    private void registerTimeReceiver() {
-        if (timeReceiverRegistered) return;
-        IntentFilter f = new IntentFilter();
-        f.addAction(Intent.ACTION_TIME_CHANGED);
-        f.addAction(Intent.ACTION_TIMEZONE_CHANGED);
-        f.addAction(Intent.ACTION_DATE_CHANGED);
-        // No data scheme â these are broadcast as plain action intents.
-        // RECEIVER_NOT_EXPORTED is appropriate on Tiramisu+ since these
-        // are system-only broadcasts; locking the receiver keeps any
-        // future third-party app from spoofing a fake clock change.
-        //
-        // Best-effort registration â same defensive pattern as
-        // registerPkgReceiver. If the system refuses (very rare; some
-        // hardened ROMs gate even system-only broadcasts on a SELinux
-        // domain) the launcher still runs; the user-visible consequence
-        // is a clock that lags a flight / DST transition by up to 60 s
-        // (the natural one-minute tick still fires).
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-                registerReceiver(timeReceiver, f, Context.RECEIVER_NOT_EXPORTED);
-            else
-                registerReceiver(timeReceiver, f);
-            timeReceiverRegistered = true;
-        } catch (SecurityException | IllegalStateException ignored) {
-            timeReceiverRegistered = false;
-        }
-    }
 
-    private void unregisterTimeReceiver() {
-        if (!timeReceiverRegistered) return;
-        try { unregisterReceiver(timeReceiver); }
-        catch (IllegalArgumentException | SecurityException ignored) {}
-        timeReceiverRegistered = false;
-    }
 
     /** Resolve the user-visible labels for every remappable remote key from
      *  string resources. Called once from onCreate; the resulting array is
