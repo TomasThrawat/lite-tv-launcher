@@ -282,14 +282,14 @@ internal fun LauncherActivity.activateSettingsRowId(rowId: Int) {
             keymapOpenedFromSettings = true
             hideManagerSkipSlotsOnExit = true
             hideSettingsPanel()
-            showKeymapOverlay(this)
-            enterHideManager(this)
+            showKeymapOverlay()
+            enterHideManager()
         }
         LauncherActivity.SR_KEYMAP -> {
             pendingSettingsCursor = LauncherActivity.SR_KEYMAP
             keymapOpenedFromSettings = true
             hideSettingsPanel()
-            showKeymapOverlay(this)
+            showKeymapOverlay()
         }
         LauncherActivity.SR_SYSTEM -> {
             hideSettingsPanel()
