@@ -83,13 +83,13 @@ public class LauncherActivity extends Activity {
     volatile int        cellHpx      = 0;   // cell height (banner + focused label)
     /** Hide-apps vertical list: per-row height and how many rows are visible
      *  before the list scrolls (v1.5.0 redesign). */
-    private static final int    HIDE_ROW_H_DP    = 36;
-    private static final int    HIDE_VISIBLE_ROWS = 6;
+    static final int    HIDE_ROW_H_DP    = 36;
+    static final int    HIDE_VISIBLE_ROWS = 6;
     /** Max width of a hidden-app row label. The panel hugs its content (so
      *  short names give a compact menu, no dead space) but long names
      *  ellipsize at this cap instead of widening the card â the "max
      *  character limit" that keeps the panel size bounded. */
-    private static final int    HIDE_LABEL_MAX_W_DP = 150;
+    static final int    HIDE_LABEL_MAX_W_DP = 150;
     // Clock cadence lives in {@link ClockFormatter#nextMinuteDelay} now.
     // The launcher schedules ticks aligned to the minute boundary so a
     // 1 Hz wakeup loop is avoided; the clock has no seconds, so anything
@@ -122,8 +122,8 @@ public class LauncherActivity extends Activity {
     // remote-key shortcut. Loaded once at startup into hiddenApps; saved
     // synchronously on every toggle.
     private static final String KEY_HIDDEN     = "hidden_apps";
-    private static final int    MATCH          = ViewGroup.LayoutParams.MATCH_PARENT;
-    private static final int    WRAP           = ViewGroup.LayoutParams.WRAP_CONTENT;
+    static final int    MATCH          = ViewGroup.LayoutParams.MATCH_PARENT;
+    static final int    WRAP           = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final int    REQ_PICK_WP    = 42;
 
     // Subtle focus pop â animations toned down for performance / stability.
@@ -165,8 +165,8 @@ public class LauncherActivity extends Activity {
     static final Interpolator FOCUS_IN_BOUNCE = new OvershootInterpolator(2.8f);
     static final Interpolator SCROLL_EASE     = new PathInterpolator(0.33f, 0f, 0.2f, 1f);
     static final Interpolator REORDER_EASE    = new PathInterpolator(0.25f, 0.1f, 0.2f, 1f);
-    private static final Interpolator MENU_IN         = new PathInterpolator(0.18f, 0.7f, 0.25f, 1f);
-    private static final Interpolator MENU_OUT        = new PathInterpolator(0.4f, 0f, 0.7f, 0.3f);
+    static final Interpolator MENU_IN         = new PathInterpolator(0.18f, 0.7f, 0.25f, 1f);
+    static final Interpolator MENU_OUT        = new PathInterpolator(0.4f, 0f, 0.7f, 0.3f);
 
     // Static icon-pipeline scratch buffers (sMatrixTL, sPixelBuf, sFillPts)
     // and paints (sMaskPaint, sSrcInPaint, sDrawPaint, sWhiteFill) used to
@@ -190,7 +190,7 @@ public class LauncherActivity extends Activity {
     // wpDrawable() and calcSampleSize(). Without volatile, weak-memory-model
     // CPUs could observe stale zeros and produce a 1px-tall wallpaper bitmap.
     volatile int        screenW, screenH;
-    private volatile boolean    destroyed       = false;
+    volatile boolean    destroyed       = false;
     // Wallpaper-loading guards live inside {@link WallpaperController} now.
     // The icon and app-list executors stay in the activity because their
     // hot-path consumers (CellView icon delivery, package broadcast
@@ -212,11 +212,11 @@ public class LauncherActivity extends Activity {
      *  rather than re-resolving a string-keyed lookup). */
     private android.content.SharedPreferences prefs;
 
-    private RecyclingShelfView shelf;
+    RecyclingShelfView shelf;
     /** v1.5.0 pull-down app drawer (vertical recycling grid). Lives directly
      *  above the home shelf in {@link #buildLayout}; GONE until the user
      *  presses DPAD_DOWN on a home cell. */
-    private AppDrawer           drawer;
+    AppDrawer           drawer;
     /** Number of leading visible apps that are "home" apps. {@code -1} until
      *  resolved from {@link #KEY_HOME_COUNT} (or its default) the first time
      *  the app list is known â see {@link #resolveHomeCount(int)}. Always
@@ -241,7 +241,7 @@ public class LauncherActivity extends Activity {
     private android.net.ConnectivityManager connMgr = null;
     private android.net.ConnectivityManager.NetworkCallback netCallback = null;
     RingView           ringView;
-    private FrameLayout        root;
+    FrameLayout        root;
     private Toast              currentToast;
     /** Holds the predictive-back callback registered on Android 13+ so
      *  {@link #onDestroy()} can unregister it explicitly. The callback is
@@ -501,7 +501,7 @@ public class LauncherActivity extends Activity {
     // KEYCODE_CAPTIONS is the standard subtitle / CC button on Android TV.
     // GUIDE and SEARCH were removed at user request â neither is widely
     // useful on the TV side and removing them keeps the overlay compact.
-    private static final int[]    SHORTCUT_KEYCODES = {
+    static final int[]    SHORTCUT_KEYCODES = {
             KeyEvent.KEYCODE_PROG_RED,
             KeyEvent.KEYCODE_PROG_GREEN,
             KeyEvent.KEYCODE_PROG_YELLOW,
@@ -514,11 +514,11 @@ public class LauncherActivity extends Activity {
     // (SHORTCUT_LABELS.length, SHORTCUT_LABELS[i]) keep working without
     // touching every callsite. Length and index order MUST stay locked to
     // SHORTCUT_KEYCODES â they're parallel arrays.
-    private final String[] SHORTCUT_LABELS = new String[SHORTCUT_KEYCODES.length];
+    final String[] SHORTCUT_LABELS = new String[SHORTCUT_KEYCODES.length];
     // Color tag drawn next to each row label. ARGB. 0 = no colour (the
     // SHORTCUT_GLYPHS slot picks up â Menu and Subtitle render small
     // monochrome glyphs in place of the colour disc).
-    private static final int[]    SHORTCUT_TAGS     = {
+    static final int[]    SHORTCUT_TAGS     = {
             0xFFE5484D, 0xFF30A46C, 0xFFF5C518, 0xFF3E63DD, 0, 0,
     };
 
@@ -531,19 +531,19 @@ public class LauncherActivity extends Activity {
      *  closed-captions "CC" badge) so every row has a visual indicator
      *  at the same x-position â symmetric across the slot list, no row
      *  reads as "label only" against the colour rows. v1.3.2 addition. */
-    private static final int[]    SHORTCUT_GLYPHS = {
+    static final int[]    SHORTCUT_GLYPHS = {
             ShortcutTagView.GLYPH_DOT, ShortcutTagView.GLYPH_DOT, ShortcutTagView.GLYPH_DOT, ShortcutTagView.GLYPH_DOT, ShortcutTagView.GLYPH_HAMBURGER, ShortcutTagView.GLYPH_CC,
     };
     // Keyed by raw keycode â package name. SparseArray fits the small,
     // dense-int-key access pattern with zero autoboxing on every key press.
-    private final SparseArray<String> keyMap            = new SparseArray<>();
-    private FrameLayout               keymapOverlay     = null;
+    final SparseArray<String> keyMap            = new SparseArray<>();
+    FrameLayout               keymapOverlay     = null;
     // The animated card lives inside keymapOverlay; we hold a separate
     // reference because the dropdown animation (scale + fade + Y-translate)
     // is applied to the card, not to the full-screen backdrop overlay.
-    private android.widget.LinearLayout keymapCard      = null;
-    private android.widget.LinearLayout keymapColumn    = null;
-    private int                       keymapSelectedRow = 0;
+    android.widget.LinearLayout keymapCard      = null;
+    android.widget.LinearLayout keymapColumn    = null;
+    int                       keymapSelectedRow = 0;
 
     // ââ Keymap overlay app-picker state ââââââââââââââââââââââââââââââââââ
     // The overlay has two visual modes that swap visibility inside the card:
@@ -553,20 +553,20 @@ public class LauncherActivity extends Activity {
     // Mode-switching is driven by handleKeymapOverlayKey: OK on a slot
     // enters PICKER, OK on an app commits the binding and returns to SLOTS,
     // BACK in PICKER cancels back to SLOTS, BACK in SLOTS closes the overlay.
-    private static final int            KEYMAP_MODE_SLOTS  = 0;
-    private static final int            KEYMAP_MODE_PICKER = 1;
+    static final int            KEYMAP_MODE_SLOTS  = 0;
+    static final int            KEYMAP_MODE_PICKER = 1;
     // Hide-manager mode: the scale-up card swaps from the slot list to a
     // vertical, OK-toggleable list of every installed app. UP/DOWN navigate,
     // OK toggles the hidden flag, BACK returns to slot mode.
-    private static final int            KEYMAP_MODE_HIDE   = 2;
-    private int                         keymapMode          = KEYMAP_MODE_SLOTS;
-    private android.widget.LinearLayout keymapPickerView    = null;  // vertical wrapper for picker
-    private TextView                    keymapPickerTitle   = null;  // "Pick app for Red"
-    private android.widget.HorizontalScrollView keymapPickerHsv = null;
-    private android.widget.LinearLayout keymapPickerStrip   = null;  // horizontal app chips
-    private int                         keymapPickerIdx     = 0;     // 0 = "None" sentinel, 1..N = keymapPickerApps[i-1]
-    private int                         keymapPickerLastIdx = -1;    // tracks last-painted selection so refresh only animates the two chips that changed
-    private int                         keymapPickerSlotRow = 0;     // which slot row triggered the picker
+    static final int            KEYMAP_MODE_HIDE   = 2;
+    int                         keymapMode          = KEYMAP_MODE_SLOTS;
+    android.widget.LinearLayout keymapPickerView    = null;  // vertical wrapper for picker
+    TextView                    keymapPickerTitle   = null;  // "Pick app for Red"
+    android.widget.HorizontalScrollView keymapPickerHsv = null;
+    android.widget.LinearLayout keymapPickerStrip   = null;  // horizontal app chips
+    int                         keymapPickerIdx     = 0;     // 0 = "None" sentinel, 1..N = keymapPickerApps[i-1]
+    int                         keymapPickerLastIdx = -1;    // tracks last-painted selection so refresh only animates the two chips that changed
+    int                         keymapPickerSlotRow = 0;     // which slot row triggered the picker
     /** Stable, ALPHABETICALLY-SORTED snapshot of the apps shown in the
      *  picker chip strip. Built together with the chips in
      *  {@link #rebuildPickerChips}; every picker consumer (commit,
@@ -577,7 +577,7 @@ public class LauncherActivity extends Activity {
      *  to which package, because the picker order is alphabetical and
      *  independent of the shelf/drawer order. Chip {@code i} (after the
      *  leading "Not assigned" sentinel) maps to {@code keymapPickerApps.get(i)}. */
-    private final java.util.List<AppInfo> keymapPickerApps = new ArrayList<>();
+    final java.util.List<AppInfo> keymapPickerApps = new ArrayList<>();
     // Picker chip strip is rebuilt only when the underlying app list
     // changes â avoids re-allocating ~N TextViews on every overlay open.
     int                         keymapPickerBuiltSize = -1;
@@ -587,7 +587,7 @@ public class LauncherActivity extends Activity {
     // every loadApps() to filter the shelf list; written on every toggle
     // inside the hide-manager mode. Iteration order doesn't matter â we
     // never list this set directly; we only do contains() checks.
-    private final ArraySet<String>      hiddenApps        = new ArraySet<>();
+    final ArraySet<String>      hiddenApps        = new ArraySet<>();
     // Manage-hidden-apps used to live as a 7th, visually-offset row at
     // the bottom of the slot column. v1.3.0 moves it into the unified
     // settings panel (alongside Set wallpaper / Show clock / System
@@ -602,18 +602,18 @@ public class LauncherActivity extends Activity {
     // hidden chips render their label with a strike-through, so the user
     // can read the hidden flag at a glance in either selected or idle
     // state without breaking the picker's visual vocabulary.
-    private android.widget.LinearLayout keymapHideView    = null;
-    private TextView                    keymapHideTitle   = null;
-    private android.widget.ScrollView   keymapHideScroll  = null;  // vertical list scroller (v1.5.0)
-    private android.widget.LinearLayout keymapHideStrip   = null;  // vertical row list
+    android.widget.LinearLayout keymapHideView    = null;
+    TextView                    keymapHideTitle   = null;
+    android.widget.ScrollView   keymapHideScroll  = null;  // vertical list scroller (v1.5.0)
+    android.widget.LinearLayout keymapHideStrip   = null;  // vertical row list
     /** v1.5.x: the hidden-apps manager now lists ONLY hidden apps (OK unhides
      *  each). This is the per-row backing list â row {@code i} maps to
      *  {@code hideListApps.get(i)}. Rebuilt from {@link #hiddenApps} on every
      *  open of the manager. Empty â a single non-selectable "No hidden apps"
      *  placeholder row is shown and {@link #keymapHideIdx} is -1. */
-    private final java.util.List<AppInfo> hideListApps = new ArrayList<>();
-    private int                         keymapHideIdx     = 0;
-    private int                         keymapHideLastIdx = -1;
+    final java.util.List<AppInfo> hideListApps = new ArrayList<>();
+    int                         keymapHideIdx     = 0;
+    int                         keymapHideLastIdx = -1;
     // Built-row count cached so we only rebuild the toggle rows when the
     // app list size actually changes between opens.
     int                         keymapHideBuiltSize = -1;
@@ -628,12 +628,12 @@ public class LauncherActivity extends Activity {
     // Set true on every toggle; on overlay close we re-apply the filtered
     // list to the shelf only if anything actually changed during the
     // session (avoids a full shelf rebuild for read-only opens).
-    private boolean                     keymapHideDirty   = false;
+    boolean                     keymapHideDirty   = false;
 
     // Third toolbar icon (next to wifi) that opens the unified settings
     // panel â the v1.3.0 consolidation entry point. Held as a field so
     // focus-chain handlers and onDestroy can reach it.
-    private View                        mapperBtnView     = null;
+    View                        mapperBtnView     = null;
 
     // ââ Settings panel (v1.3.0) ââââââââââââââââââââââââââââââââââââââââââ
     //
@@ -667,7 +667,7 @@ public class LauncherActivity extends Activity {
      *  re-opens the settings panel instead of dropping focus to the home
      *  shelf, so a deep "settings â button shortcuts â bind a key â
      *  back" gesture lands the user exactly where they left the panel. */
-    private boolean                     keymapOpenedFromSettings = false;
+    boolean                     keymapOpenedFromSettings = false;
 
     /** Set alongside {@link #keymapOpenedFromSettings} when the panel
      *  enters HIDE mode directly (from the "Manage hidden apps" row).
@@ -675,7 +675,7 @@ public class LauncherActivity extends Activity {
      *  "back-from-HIDE returns to SLOTS" behaviour â the user came in
      *  from the panel, not from the slot list, so back should bypass
      *  SLOTS and dismiss the keymap card so the panel re-opens. */
-    private boolean                     hideManagerSkipSlotsOnExit = false;
+    boolean                     hideManagerSkipSlotsOnExit = false;
 
     /** Single shared dim backdrop View added to {@link #root} in
      *  {@link #buildLayout}. Both the settings panel and the keymap
@@ -687,7 +687,7 @@ public class LauncherActivity extends Activity {
      *  while keymap backdrop faded in compounded for ~110 ms above
      *  the wallpaper). With one shared backdrop the dim level stays
      *  constant across the entire modal flow. */
-    private View                        overlayBackdrop = null;
+    View                        overlayBackdrop = null;
 
     // Stable settings-row identifiers (NOT list positions â the panel is now
     // page-based, so identity must be position-independent).
@@ -1352,9 +1352,9 @@ public class LauncherActivity extends Activity {
                 // 1. Keymap overlay open â close it.
                 FrameLayout ko = keymapOverlay;
                 if (ko != null && ko.getVisibility() == View.VISIBLE) {
-                    if (keymapMode == KEYMAP_MODE_PICKER) { exitAppPicker();   return; }
-                    if (keymapMode == KEYMAP_MODE_HIDE)   { exitHideManager(); return; }
-                    hideKeymapOverlay();
+                    if (keymapMode == KEYMAP_MODE_PICKER) { KeymapOverlay.exitAppPicker(this);   return; }
+                    if (keymapMode == KEYMAP_MODE_HIDE)   { KeymapOverlay.exitHideManager(this); return; }
+                    KeymapOverlay.hideKeymapOverlay(this);
                     return;
                 }
                 // 2. Settings panel open â close it. Lower priority than
@@ -3141,7 +3141,7 @@ public class LauncherActivity extends Activity {
      *  the displayed-list size before passing it to setApps (which
      *  would otherwise clamp again to the same bound â but only after
      *  silently throwing away the user's saved position). */
-    private int countVisible(List<AppInfo> list) {
+    int countVisible(List<AppInfo> list) {
         if (list == null || list.isEmpty()) return 0;
         if (hiddenApps.isEmpty()) return list.size();
         int n = 0;
@@ -3174,7 +3174,7 @@ public class LauncherActivity extends Activity {
         FrameLayout ko = keymapOverlay;
         if (ko == null || ko.getVisibility() != View.VISIBLE) return;
         if (keymapMode == KEYMAP_MODE_PICKER) {
-            rebuildPickerChips();
+            KeymapOverlay.rebuildPickerChips(this);
             keymapPickerBuiltSize = appList.size();
             keymapPickerLastIdx   = -1;
             android.widget.LinearLayout ps = keymapPickerStrip;
@@ -3183,13 +3183,13 @@ public class LauncherActivity extends Activity {
                 if (keymapPickerIdx > max) keymapPickerIdx = max;
                 if (keymapPickerIdx < 0)   keymapPickerIdx = 0;
             }
-            refreshKeymapPicker();
+            KeymapOverlay.refreshKeymapPicker(this);
         } else if (keymapMode == KEYMAP_MODE_HIDE) {
-            buildHideChips();
+            KeymapOverlay.buildHideChips(this);
             keymapHideLastIdx   = -1;
             int n = hideListApps.size();
             keymapHideIdx = n > 0 ? Math.min(Math.max(0, keymapHideIdx), n - 1) : -1;
-            refreshHideStrip();
+            KeymapOverlay.refreshHideStrip(this);
         }
         // SLOTS mode: the keymap card already calls refreshKeymapRows
         // on every UP/DOWN press, and the stale-binding fallback in
@@ -3425,7 +3425,7 @@ public class LauncherActivity extends Activity {
      *  testable {@link KeymapStore#serializeKeyMap} signature. The save
      *  path is rare (only when the user changes a binding) â never on a
      *  hot path â so the cost is irrelevant against the testability gain. */
-    private void saveKeyMap() {
+    void saveKeyMap() {
         int n = keyMap.size();
         int[]    keycodes = new int[n];
         String[] packages = new String[n];
@@ -3449,7 +3449,7 @@ public class LauncherActivity extends Activity {
 
     /** Persist the in-memory hiddenApps set. Called synchronously from
      *  every toggle in the hide-manager so the user never has to confirm. */
-    private void saveHiddenApps() {
+    void saveHiddenApps() {
         // ArraySet<String> implements Iterable<String> via the inherited
         // Collection / Set typed signature, so it can be passed straight
         // to KeymapStore.serializeHiddenApps without an intermediate
@@ -3536,7 +3536,7 @@ public class LauncherActivity extends Activity {
      *  per overlay-open, and {@link #preWarmIcon} early-returns on
      *  cache hit so the second-and-subsequent opens are O(N) cheap
      *  containsKey checks. */
-    private void applyShelfApps(RecyclingShelfView s) { applyShelfApps(s, true); }
+    void applyShelfApps(RecyclingShelfView s) { applyShelfApps(s, true); }
 
     /** @param resolveCount  false for the cold-start cache pre-paint ONLY.
      *  {@link AppListCache} deliberately excludes TV inputs (they are not
@@ -3552,7 +3552,7 @@ public class LauncherActivity extends Activity {
      *  include TV inputs) passes {@code true} and resolves/persists
      *  normally; the pre-paint call primes {@link #homeCount} from prefs
      *  for rendering only, without the shrink-and-save side effect. */
-    private void applyShelfApps(RecyclingShelfView s, boolean resolveCount) {
+    void applyShelfApps(RecyclingShelfView s, boolean resolveCount) {
         if (s == null) return;
         // Single source of truth: appList (full order) minus hiddenApps, split
         // at the home boundary. The home row shows the first homeCount apps;
@@ -3585,13 +3585,13 @@ public class LauncherActivity extends Activity {
      *  opens â warm every app here so the picker / hide-list / slot rows
      *  resolve their icons. {@link #preWarmIcon} early-returns on a cache
      *  hit, so repeat opens are O(N) cheap containsKey checks. */
-    private void preWarmChipIcons() {
+    void preWarmChipIcons() {
         for (int i = 0, n = appList.size(); i < n; i++) {
             preWarmIcon(appList.get(i));
         }
     }
 
-    private AppInfo findAppByPackage(String pkg) {
+    AppInfo findAppByPackage(String pkg) {
         // O(1) via appByPackage. Falls back to a linear scan only if the
         // map is somehow empty while the list is populated â a defensive
         // case that shouldn't be reachable, since the two are mutated
@@ -3652,7 +3652,7 @@ public class LauncherActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent event) {
         FrameLayout ko = keymapOverlay;
         if (ko != null && ko.getVisibility() == View.VISIBLE) {
-            if (handleKeymapOverlayKey(event)) return true;
+            if (KeymapOverlay.handleKeymapOverlayKey(this, event)) return true;
             return super.dispatchKeyEvent(event);
         }
         FrameLayout sp = settingsOverlay;
@@ -3678,7 +3678,7 @@ public class LauncherActivity extends Activity {
             // the settings panel was open. Letting the UP through restores
             // the balanced DOWN+UP pair. Everything else stays swallowed so
             // an unmapped remote button can't bleed to the shelf underneath.
-            if (isLetThroughKey(event.getKeyCode())) return super.dispatchKeyEvent(event);
+            if (KeymapOverlay.isLetThroughKey(event.getKeyCode())) return super.dispatchKeyEvent(event);
             return true;
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN
@@ -3721,7 +3721,7 @@ public class LauncherActivity extends Activity {
      *  â the second consecutive call (e.g. opening keymap on top of an
      *  already-open settings panel) is a no-op so the dim level stays
      *  constant across the modal flow. */
-    private void ensureOverlayBackdropVisible() {
+    void ensureOverlayBackdropVisible() {
         // Any overlay opening cancels idle-hide immediately so the UI is
         // fully visible while the user interacts with a modal card.
         View bd = overlayBackdrop;
@@ -3738,7 +3738,7 @@ public class LauncherActivity extends Activity {
      *  {@link #keymapOpenedFromSettings} â the 60 ms postDelayed window
      *  between hideKeymapOverlay's withEndAction and the panel re-show
      *  must not flash the wallpaper visible. */
-    private void dismissOverlayBackdropIfIdle() {
+    void dismissOverlayBackdropIfIdle() {
         View bd = overlayBackdrop;
         if (bd == null) return;
         if (anyOverlayLogicallyOpen()) return;
@@ -3924,7 +3924,7 @@ public class LauncherActivity extends Activity {
      *  appear to fall out of the same icon â but the keymap card's anchor
      *  resolves against the gear too, so opening keymap from inside the
      *  settings panel keeps the visual continuity. */
-    private void showSettingsPanel() {
+    void showSettingsPanel() {
         if (destroyed) return;
         if (settingsOverlay == null) buildSettingsPanel();
         FrameLayout ov = settingsOverlay;
@@ -4091,7 +4091,7 @@ public class LauncherActivity extends Activity {
         }
         // Allow volume / power / media to pass through; swallow other
         // keys so they don't bleed to the shelf underneath.
-        if (isLetThroughKey(kc)) return false;
+        if (KeymapOverlay.isLetThroughKey(kc)) return false;
         return true;
     }
 
@@ -4111,14 +4111,14 @@ public class LauncherActivity extends Activity {
                 keymapOpenedFromSettings    = true;
                 hideManagerSkipSlotsOnExit  = true;
                 hideSettingsPanel();
-                showKeymapOverlay();
-                enterHideManager();
+                KeymapOverlay.showKeymapOverlay(this);
+                KeymapOverlay.enterHideManager(this);
                 break;
             case SR_KEYMAP:
                 pendingSettingsCursor    = SR_KEYMAP;
                 keymapOpenedFromSettings = true;
                 hideSettingsPanel();
-                showKeymapOverlay();
+                KeymapOverlay.showKeymapOverlay(this);
                 break;
             case SR_SYSTEM:
                 hideSettingsPanel();
@@ -4133,1483 +4133,8 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    // ââ Keymap configuration overlay âââââââââââââââââââââââââââââââââââââ
-    //
-    // The overlay is a full-screen FrameLayout sitting at the top of the
-    // launcher's existing root z-order. Inside the overlay sits a centred
-    // "card" LinearLayout that holds two sibling sub-views which alternate
-    // visibility based on keymapMode:
-    //
-    //   keymapColumn    â vertical list of slot rows (default mode)
-    //   keymapPickerView â horizontal scrollable app chips (picker mode)
-    //
-    // No new Activity, no new Fragment, no new resources. Everything is
-    // built programmatically and reused across opens.
 
-    /** Build the overlay lazily on first open. Reused for every subsequent
-     *  open â keeping it inflated is cheap (one FrameLayout + ~20 child views)
-     *  and avoids the inflate cost on every reopen.
-     *
-     *  Visual style: compact dropdown anchored just below the mapper button
-     *  (top-right toolbar). Dark frosted palette: deep slate plate with
-     *  a hairline rim, idle rows transparent + light-grey text, focused row
-     *  becomes a bright frosted-white pill with dark text â exactly the same
-     *  language as the toolbar buttons (idle dark / focused white-frosted),
-     *  so the launcher's visual vocabulary stays consistent.
-     *
-     *  Compactness: rows flow content-tight (tag â name col â icon â app
-     *  label) with NO flex spacer pushing label and value to opposite
-     *  edges. The previous design had ~180 dp of dead space in every row;
-     *  the new layout uses only what the content needs. */
-    private void buildKeymapOverlay() {
-        FrameLayout r = root; if (r == null) return;
-        FrameLayout ov = new FrameLayout(this) {
-            @Override public boolean onTouchEvent(MotionEvent ev) {
-                // Tap-outside-the-card dismisses (matches the context-menu UX).
-                if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-                    android.widget.LinearLayout c = keymapCard;
-                    if (c != null) {
-                        float x = ev.getX(), y = ev.getY();
-                        float l = c.getX(), t = c.getY();
-                        float rt = l + c.getWidth(), b = t + c.getHeight();
-                        if (x < l || x > rt || y < t || y > b) {
-                            hideKeymapOverlay();
-                            return true;
-                        }
-                    }
-                }
-                return true;
-            }
-        };
-        ov.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
-        // Light contextual dim â this is a dropdown, not a full-screen modal.
-        // Keeps the home shelf faintly visible behind so the action feels
-        // anchored to the page rather than blocking it.
-        // v1.3.0: dim is now provided by the shared overlayBackdrop view
-        // (see ensureOverlayBackdropVisible / dismissOverlayBackdropIfIdle)
-        // so transitioning settings â keymap doesn't flash a re-dim.
-        ov.setClickable(true);
-        ov.setFocusable(true);
-        ov.setFocusableInTouchMode(true);
-        ov.setVisibility(View.GONE);
-
-        // Frosted card: deep slate plate, soft 14 dp corners, 1 px
-        // hairline rim, subtle elevation. Slot list and picker swap
-        // visibility inside the same card â no second card needed.
-        android.widget.LinearLayout card = new android.widget.LinearLayout(this);
-        card.setOrientation(android.widget.LinearLayout.VERTICAL);
-        android.graphics.drawable.GradientDrawable cardBg =
-                new android.graphics.drawable.GradientDrawable();
-        cardBg.setColor(0xF21A1A1F);          // deep slate, ~95% opacity
-        cardBg.setCornerRadius(dp(14));
-        cardBg.setStroke(1, 0x1AFFFFFF);      // ~10% white hairline rim
-        card.setBackground(cardBg);
-        card.setPadding(dp(8), dp(8), dp(8), dp(8));
-        card.setElevation(dp(10));
-        // Highlight pills are clipped to the card's rounded outline by
-        // hardware regardless of these flags; setting them avoids any
-        // accidental scale-overflow clipping for the picker chips.
-        card.setClipChildren(false);
-        card.setClipToPadding(false);
-
-        // ââ Slot list view (default) ââââââââââââââââââââââââââââââ
-        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
-        col.setOrientation(android.widget.LinearLayout.VERTICAL);
-
-        // Each row: [tag dot][name (fixed col)][icon][app label] â left-flow,
-        // no flex spacer. Rows use WRAP_CONTENT and are equalised to the
-        // widest row's measured width in equalizeKeymapRowWidths() after
-        // every binding update â that way the menu shrinks to fit the
-        // longest visible app name (no dead space on the right) but the
-        // selection pill still aligns across all rows.
-        final int nameColW = dp(56);
-        for (int i = 0; i < SHORTCUT_LABELS.length; i++) {
-            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
-            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(10), dp(7), dp(10), dp(7));
-            android.graphics.drawable.GradientDrawable rowBg =
-                    new android.graphics.drawable.GradientDrawable();
-            rowBg.setCornerRadius(dp(9));
-            rowBg.setColor(Color.TRANSPARENT);
-            row.setBackground(rowBg);
-
-            // [0] indicator â colour disc for the four colour keys, 3-line
-            //     hamburger for Menu, "CC" badge for Subtitle. v1.3.3:
-            //     glyphs invert their colour when the row is selected
-            //     (the row's bright frosted-white selection pill would
-            //     hide the warm-white idle glyph colour otherwise â the
-            //     "white selector blends, icon not visible" issue from
-            //     v1.3.2 device testing). Colour discs keep their full
-            //     saturated colour in both states. Container size dp(11)
-            //     gives the hamburger / CC glyphs enough room to stay
-            //     legible at TV viewing distance; the dot variant scales
-            //     its drawn radius to match the pre-v1.3.2 dp(7) visual
-            //     diameter so colour-row symmetry is preserved.
-            ShortcutTagView tag = new ShortcutTagView(LauncherActivity.this, SHORTCUT_GLYPHS[i], SHORTCUT_TAGS[i]);
-            android.widget.LinearLayout.LayoutParams tagLp =
-                    new android.widget.LinearLayout.LayoutParams(dp(11), dp(11));
-            tagLp.setMarginEnd(dp(8));
-            row.addView(tag, tagLp);
-
-            // [1] button name (fixed-width column for vertical alignment)
-            TextView name = new TextView(this);
-            name.setText(SHORTCUT_LABELS[i]);
-            name.setTextColor(0xCCFFFFFF);
-            name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-            name.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            name.setSingleLine(true);
-            android.widget.LinearLayout.LayoutParams nameLp =
-                    new android.widget.LinearLayout.LayoutParams(nameColW, WRAP);
-            nameLp.setMarginEnd(dp(12));
-            row.addView(name, nameLp);
-
-            // [2] app icon (visible only when assigned and cached)
-            ImageView icon = new ImageView(this);
-            icon.setVisibility(View.GONE);
-            clipCircular(icon);   // round small icon
-            android.widget.LinearLayout.LayoutParams iconLp =
-                    new android.widget.LinearLayout.LayoutParams(dp(18), dp(18));
-            iconLp.setMarginEnd(dp(8));
-            row.addView(icon, iconLp);
-
-            // [3] app label â flows left-aligned next to the icon. No
-            //     flex spacer: this is the whole point of the redesign.
-            TextView val = new TextView(this);
-            val.setTextColor(0x88FFFFFF);
-            val.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-            val.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-            val.setSingleLine(true);
-            val.setEllipsize(TextUtils.TruncateAt.END);
-            val.setMaxWidth(dp(130));
-            row.addView(val, new android.widget.LinearLayout.LayoutParams(WRAP, WRAP));
-
-            // Row width starts as WRAP_CONTENT; equalizeKeymapRowWidths()
-            // resizes every row to the widest one after refreshKeymapRows()
-            // re-binds the value text. This eliminates the ~70 dp of right-
-            // side dead space the old fixed dp(252) layout had for short
-            // app names while keeping selection pills perfectly aligned.
-            android.widget.LinearLayout.LayoutParams rlp =
-                    new android.widget.LinearLayout.LayoutParams(WRAP, WRAP);
-            rlp.bottomMargin = dp(2);
-            col.addView(row, rlp);
-        }
-
-        // The divider + "Manage hidden apps" row that used to sit at the
-        // bottom of the slot list moved to the unified settings panel in
-        // v1.3.0. The keymap card is now strictly key-binding territory â
-        // 6 rows, no extras. Hide-apps drill-in lives at
-        // {@code SETTINGS_ROW_HIDE_APPS} and reaches the same
-        // {@link #enterHideManager} surface this card hosts in HIDE mode.
-
-        // ââ App picker view âââââââââââââââââââââââââââââââââââââ
-        android.widget.LinearLayout picker = new android.widget.LinearLayout(this);
-        picker.setOrientation(android.widget.LinearLayout.VERTICAL);
-        picker.setVisibility(View.GONE);
-        picker.setClipChildren(false);
-        picker.setClipToPadding(false);
-
-        TextView pickerTitle = new TextView(this);
-        pickerTitle.setTextColor(0xFFEFEFEF);
-        pickerTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        pickerTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        pickerTitle.setLetterSpacing(0.04f);
-        pickerTitle.setPadding(dp(4), dp(2), dp(4), dp(8));
-        picker.addView(pickerTitle);
-
-        // Horizontal scroller, capped at ~52% of the screen so the picker
-        // never balloons across the display on big TVs.
-        android.widget.HorizontalScrollView hsv =
-                new android.widget.HorizontalScrollView(this);
-        hsv.setHorizontalScrollBarEnabled(false);
-        hsv.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        int hsvW = Math.min(dp(540), Math.round(screenW * 0.52f));
-        if (hsvW < dp(300)) hsvW = dp(300);
-        android.widget.LinearLayout.LayoutParams hsvLp =
-                new android.widget.LinearLayout.LayoutParams(hsvW, WRAP);
-        picker.addView(hsv, hsvLp);
-
-        android.widget.LinearLayout strip = new android.widget.LinearLayout(this);
-        strip.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        strip.setPadding(dp(2), dp(4), dp(2), dp(4));
-        // Allow chip scale-up to draw outside the strip's logical bounds.
-        strip.setClipChildren(false);
-        strip.setClipToPadding(false);
-        hsv.setClipChildren(false);
-        hsv.setClipToPadding(false);
-        hsv.addView(strip, new android.widget.FrameLayout.LayoutParams(WRAP, WRAP));
-
-        // ââ Hide-manager view (v1.5.0: vertical list) âââââââââââââââ
-        // Redesigned from the old horizontal chip strip to a vertical,
-        // OK-toggleable list that mirrors the button-shortcuts slot list:
-        // round app icon + label per row, ~6 rows visible and the rest
-        // scrollable, no dead space. The hidden flag is a strike-through on
-        // the label (kept from the previous design).
-        android.widget.LinearLayout hideView = new android.widget.LinearLayout(this);
-        hideView.setOrientation(android.widget.LinearLayout.VERTICAL);
-        hideView.setVisibility(View.GONE);
-        // CLIP this view (unlike the picker, whose chips scale outside their
-        // bounds): hide rows never scale, and clipping stops scrolled list
-        // rows from bleeding up over the "OK to unhide" title.
-        hideView.setClipChildren(true);
-        hideView.setClipToPadding(true);
-
-        // Header: the "Hide apps from shelf Â· OK toggles" title. It names the
-        // list and reminds the user that OK toggles the hidden flag â restored
-        // per user request and styled like the picker title (tight padding so
-        // there's no dead space above the list).
-        TextView hideTitle = new TextView(this);
-        hideTitle.setText(R.string.keymap_hide_title);
-        hideTitle.setTextColor(0xFFEFEFEF);
-        hideTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        hideTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        hideTitle.setLetterSpacing(0.03f);
-        hideTitle.setSingleLine(true);
-        hideTitle.setEllipsize(TextUtils.TruncateAt.END);
-        hideTitle.setMaxWidth(dp(HIDE_LABEL_MAX_W_DP) + dp(42));   // label cap + icon/padding allowance
-        hideTitle.setPadding(dp(4), dp(2), dp(4), dp(6));
-        hideView.addView(hideTitle);
-
-        // Vertical scroller capped at HIDE_VISIBLE_ROWS rows tall â content
-        // shorter than that wraps (no empty space); longer scrolls.
-        final int hideRowH = dp(HIDE_ROW_H_DP);
-        android.widget.ScrollView hideScroll = new android.widget.ScrollView(this) {
-            @Override protected void onMeasure(int wSpec, int hSpec) {
-                // Cap at HIDE_VISIBLE_ROWS rows (row height + 2dp bottom margin)
-                // so exactly that many show; shorter content wraps (no empty
-                // space), longer scrolls.
-                int cap = (hideRowH + dp(2)) * HIDE_VISIBLE_ROWS;
-                super.onMeasure(wSpec,
-                        View.MeasureSpec.makeMeasureSpec(cap, View.MeasureSpec.AT_MOST));
-            }
-        };
-        hideScroll.setVerticalScrollBarEnabled(false);
-        hideScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        // Width hugs the widest visible row (capped by the label max-width in
-        // addHideRow) â a compact, variable-width menu with no dead space for
-        // short names; long names ellipsize rather than widen the card.
-        android.widget.LinearLayout.LayoutParams hsLp =
-                new android.widget.LinearLayout.LayoutParams(WRAP, WRAP);
-        hideView.addView(hideScroll, hsLp);
-
-        android.widget.LinearLayout hideStrip = new android.widget.LinearLayout(this);
-        hideStrip.setOrientation(android.widget.LinearLayout.VERTICAL);
-        hideScroll.addView(hideStrip,
-                new android.widget.FrameLayout.LayoutParams(WRAP, WRAP));
-
-        card.addView(col);
-        card.addView(picker);
-        card.addView(hideView);
-
-        // Top-right anchored. Exact margins are computed in showKeymapOverlay
-        // so the card sits immediately below the mapper toolbar button and
-        // visually "drops out" of it.
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(WRAP, WRAP);
-        cardLp.gravity = Gravity.TOP | Gravity.END;
-        ov.addView(card, cardLp);
-
-        r.addView(ov);
-        keymapOverlay     = ov;
-        keymapCard        = card;
-        keymapColumn      = col;
-        keymapPickerView  = picker;
-        keymapPickerTitle = pickerTitle;
-        keymapPickerHsv   = hsv;
-        keymapPickerStrip = strip;
-        keymapHideView    = hideView;
-        keymapHideTitle   = hideTitle;
-        keymapHideScroll  = hideScroll;
-        keymapHideStrip   = hideStrip;
-    }
-
-    private void showKeymapOverlay() {
-        if (destroyed) return;
-        if (keymapOverlay == null) buildKeymapOverlay();
-        FrameLayout ko = keymapOverlay;
-        final android.widget.LinearLayout card = keymapCard;
-        if (ko == null || card == null) return;
-        // Warm hidden-app icons before any chip strip starts asking
-        // {@code iconCache.get(pkg)}. The chip-strip's bind path doesn't
-        // queue loads on miss â it only renders the cell GONE â so an
-        // unwarmed hidden-app bitmap stays missing until something else
-        // happens to load it. Idempotent, cheap on warm caches; only
-        // does real work on the rare path "package broadcast invalidated
-        // a hidden app's icon since the last overlay open". See
-        // {@link #preWarmChipIcons} for the cost analysis.
-        preWarmChipIcons();
-        // Hide the focus ring â it belongs to the shelf, which is now
-        // logically behind the overlay.
-        RingView rv = ringView; if (rv != null) rv.setVisibility(View.INVISIBLE);
-        // Shared dim backdrop. Idempotent when transitioning from the
-        // settings panel â already at full alpha so this is a no-op
-        // and the dim level stays constant.
-        ensureOverlayBackdropVisible();
-        // Always open in slot-list mode.
-        keymapMode        = KEYMAP_MODE_SLOTS;
-        keymapSelectedRow = 0;
-        if (keymapPickerView != null) keymapPickerView.setVisibility(View.GONE);
-        if (keymapHideView   != null) keymapHideView  .setVisibility(View.GONE);
-        if (keymapColumn     != null) keymapColumn    .setVisibility(View.VISIBLE);
-        refreshKeymapRows();
-
-        // Anchor the card just below the mapper toolbar button so it reads
-        // as a dropdown coming out of that icon. Right edge aligns with the
-        // mapper button's right edge, top edge sits 4 dp below it.
-        int topMargin   = dp(78);   // fallback if mapper button isn't laid out yet
-        int rightMargin = dp(20);
-        anchorCardUnderGear(card, topMargin, rightMargin);
-
-        ko.setVisibility(View.VISIBLE);
-        ko.bringToFront();
-        ko.requestFocus();
-
-        // Drop-down animation: scale-up from the top-right corner with a
-        // small downward translate so the card appears to "fall out" of the
-        // mapper button. Pivot must be set after measure(), which happens
-        // on the next layout pass â post() guarantees getWidth() is valid.
-        card.animate().cancel();
-        card.setAlpha(0f);
-        card.setScaleX(0.94f); card.setScaleY(0.86f);
-        card.setTranslationY(-dp(6));
-        card.post(() -> {
-            if (card != keymapCard) return;
-            card.setPivotX(card.getWidth());     // top-right corner
-            card.setPivotY(0f);
-            card.animate()
-                    .alpha(1f)
-                    .scaleX(1f).scaleY(1f)
-                    .translationY(0f)
-                    .setDuration(160)
-                    .setInterpolator(MENU_IN)
-                    .withLayer()
-                    .start();
-        });
-    }
-
-    private void hideKeymapOverlay() {
-        final FrameLayout ko = keymapOverlay;
-        final android.widget.LinearLayout card = keymapCard;
-        if (ko == null) return;
-        // Apply any pending hide toggles to the shelf â done exactly once
-        // per overlay session, so a long editing session of N toggles
-        // triggers exactly one shelf rebuild instead of N. Runs ahead of
-        // the snap-close branch below because both paths need the
-        // shelf re-filtered before the overlay disappears.
-        if (keymapHideDirty) {
-            keymapHideDirty = false;
-            applyShelfApps(shelf);
-        }
-
-        // ââ Snap-close path: keymap â settings hand-off ââââââââââââââââââ
-        // When the user drilled into the keymap card from the settings
-        // panel (keymapOpenedFromSettings == true), Back from the keymap
-        // card needs to land them back in the panel. The animated path
-        // below produced two visible artefacts when used for this case:
-        //
-        //   1. The reset-to-SLOTS code at the top of this method had to
-        //      run BEFORE the close animation so the next open started
-        //      clean. With the card still visible during the 110 ms
-        //      animate-out, that meant the user saw SLOTS mode behind
-        //      the fading-HIDE card â the "button shortcuts appears for
-        //      a second" bug reported on v1.3.1.
-        //   2. The 60 ms postDelayed re-open of the settings panel
-        //      overlapped the 110 ms close animation, so the settings
-        //      card and the keymap card were both partially visible
-        //      simultaneously for ~50 ms â visible cross-fade flicker.
-        //
-        // Snap-close eliminates both: hide the keymap card instantly
-        // (no animation, no SLOTS reset), then synchronously open the
-        // settings panel which runs its own 160 ms in-animation. The
-        // shared backdrop stays at full alpha throughout so there is
-        // no dim flicker. The user sees the HIDE chips disappear and
-        // the settings panel slide in immediately.
-        if (keymapOpenedFromSettings) {
-            keymapOpenedFromSettings = false;
-            if (card != null) {
-                card.animate().cancel();
-                card.setAlpha(1f);
-                card.setScaleX(1f); card.setScaleY(1f);
-                card.setTranslationY(0f);
-            }
-            // Order matters: show the settings panel BEFORE hiding the
-            // keymap overlay so {@link #showSettingsPanel}'s
-            // {@code ov.requestFocus()} grabs focus while ko is still
-            // hosting the previously-focused chip / slot row. After
-            // that requestFocus runs, ko has no focused descendant â
-            // it's safe to flip ko to GONE.
-            //
-            // The reverse order (the v1.4.x first cut, fixed in v1.4.x)
-            // produced a user-visible bug: opening hide-apps or
-            // button-shortcuts from the middle of the drawer, then
-            // pressing BACK once, would auto-shift the drawer left or
-            // right "toward an end". Mechanism:
-            //   1. ko.setVisibility(GONE) on a still-focused overlay
-            //      synchronously calls clearFocus on the focused
-            //      descendant and runs a focus search for the next
-            //      focusable view in the tree.
-            //   2. The shelf cells are the next focusable candidates;
-            //      the search picks whichever visible cell is closest
-            //      (geometrically) to the previously-focused chip.
-            //   3. The picked cell's onFocusChange listener fires
-            //      synchronously inside the search:
-            //        - {@code focusedIndex = boundIndex} overwrites the
-            //          shelf's actual saved index with the picked
-            //          cell's index;
-            //        - {@code ensureVisible(boundIndex)} scrolls the
-            //          shelf so the picked cell sits at its preferred
-            //          viewport position.
-            //   4. {@code showSettingsPanel()} ran AFTER, so by the
-            //      time it grabbed focus the shelf had already been
-            //      scrolled â the user saw the drift.
-            //
-            // Showing the panel first short-circuits step 1: ko's
-            // focused descendant relinquishes focus to ov via the
-            // explicit requestFocus, so there's no descendant left to
-            // clear when ko later goes GONE. No focus search, no
-            // accidental {@code focusedIndex} overwrite, no scroll.
-            //
-            // NOTE: deliberately do NOT touch keymapMode / sub-view
-            // visibilities here. The next showKeymapOverlay call resets
-            // them all to SLOTS as its first step, so any state we
-            // leave behind here is overwritten on the next open. This
-            // keeps the snap-close path zero-work beyond the visibility
-            // flip and the alpha reset.
-            showSettingsPanel();
-            ko.setVisibility(View.GONE);
-            return;
-        }
-
-        // ââ Animated close path: user closing the keymap card directly âââ
-        // Reset to slot-list mode so a future re-open is consistent
-        // (avoids the case where Back from slot-list closes the overlay
-        // while picker mode was still cached as the active sub-view).
-        // For the keymap â home path this happens BEFORE the close
-        // animation since the user won't see the slot column anyway â
-        // the next open will start in SLOTS regardless.
-        keymapMode = KEYMAP_MODE_SLOTS;
-        if (keymapPickerView != null) keymapPickerView.setVisibility(View.GONE);
-        if (keymapHideView   != null) keymapHideView  .setVisibility(View.GONE);
-        if (keymapColumn     != null) keymapColumn    .setVisibility(View.VISIBLE);
-        if (card != null) {
-            card.animate().cancel();
-            card.animate()
-                    .alpha(0f)
-                    .scaleX(0.96f).scaleY(0.9f)
-                    .translationY(-dp(4))
-                    .setDuration(110)
-                    .setInterpolator(MENU_OUT)
-                    .withLayer()
-                    .withEndAction(() -> {
-                        if (ko != keymapOverlay) return;
-                        // Cancellation race guard â see hideContextMenu.
-                        if (card.getAlpha() > 0.05f) return;
-                        ko.setVisibility(View.GONE);
-                        card.setAlpha(1f);
-                        card.setScaleX(1f); card.setScaleY(1f);
-                        card.setTranslationY(0f);
-                        dismissOverlayBackdropIfIdle();
-                    })
-                    .start();
-        } else {
-            ko.setVisibility(View.GONE);
-            dismissOverlayBackdropIfIdle();
-        }
-        // Restore focus to the gear button so the user lands back where
-        // they triggered the overlay (gear is the only entry point into
-        // the keymap card now that the wallpaper pill is gone).
-        View mb = mapperBtnView;
-        if (mb != null) mb.requestFocus();
-        else {
-            View nb = netBtn;
-            if (nb != null) nb.requestFocus();
-        }
-    }
-
-    /** Repaint every slot row to reflect the current keyMap state and
-     *  selection. Called on every navigation event in slot mode and on
-     *  every commit from picker mode. Cheap â each row is a tiny
-     *  LinearLayout with at most 4 children, all looked up by index.
-     *
-     *  Selection language: bright frosted-white pill + dark text, mirroring
-     *  the toolbar buttons' "idle dark / focused white-frosted" pattern.
-     *  This keeps a single visual vocabulary across the whole launcher.
-     *
-     *  The manage-hidden-apps row is treated as the (rows)th selectable
-     *  entry â it lives below the key rows and a hairline divider, and
-     *  shares the same selection pill/text-inversion treatment so the
-     *  highlight reads consistently across both categories. */
-    private void refreshKeymapRows() {
-        android.widget.LinearLayout col = keymapColumn;
-        if (col == null) return;
-        int rows = SHORTCUT_LABELS.length;
-        for (int i = 0; i < rows; i++) {
-            View child = col.getChildAt(i);
-            if (!(child instanceof android.widget.LinearLayout)) continue;
-            android.widget.LinearLayout row = (android.widget.LinearLayout) child;
-            boolean sel = (i == keymapSelectedRow);
-            int kc = SHORTCUT_KEYCODES[i];
-            String pkg = keyMap.get(kc);
-
-            // Children inside row: tag(0), name(1), icon(2), val(3)
-            TextView name  = (TextView)  row.getChildAt(1);
-            ImageView icon = (ImageView) row.getChildAt(2);
-            TextView val   = (TextView)  row.getChildAt(3);
-
-            if (pkg == null) {
-                val.setText(R.string.keymap_not_assigned);
-                // Truly unassigned: no icon column at all. GONE collapses
-                // the slot so the val text sits at the natural left
-                // position. (Different from the assigned-but-bitmap-not-
-                // loaded case below, which reserves the slot via
-                // INVISIBLE so the val never shifts when the bitmap
-                // eventually arrives.)
-                icon.setVisibility(View.GONE);
-                icon.setImageDrawable(null);
-            } else {
-                AppInfo a = findAppByPackage(pkg);
-                val.setText(a != null ? a.label : pkg);
-                Bitmap bmp = (iconCache != null) ? iconCache.get(pkg) : null;
-                if (bmp != null) {
-                    icon.setImageBitmap(bmp);
-                    icon.setVisibility(View.VISIBLE);
-                } else {
-                    // Bitmap not in iconCache yet â the icon is being
-                    // loaded asynchronously and {@link #onIconLoaded}
-                    // will fire {@link #refreshKeymapRows} when the
-                    // bitmap lands. Keep the icon slot at INVISIBLE
-                    // (reserves layout space, doesn't draw) so the val
-                    // text does NOT shift between "loading" and
-                    // "loaded" states. Without this, the val text
-                    // moved sideways every time an async icon arrived
-                    // â a visible jiggle inside the keymap card.
-                    icon.setImageDrawable(null);
-                    icon.setVisibility(View.INVISIBLE);
-                }
-            }
-
-            // Inverted highlight: selected row becomes a bright plate with
-            // dark text; idle rows are transparent with light text. The
-            // same colour ramp as the toolbar buttons (idle 0xCCFFFFFF,
-            // focused 0xFF111114).
-            if (sel) {
-                name.setTextColor(0xFF111114);
-                val .setTextColor(pkg == null ? 0xAA111114 : 0xFF111114);
-            } else {
-                name.setTextColor(0xCCFFFFFF);
-                val .setTextColor(pkg == null ? 0x66FFFFFF : 0xC0FFFFFF);
-            }
-
-            android.graphics.drawable.Drawable rbg = row.getBackground();
-            if (rbg instanceof android.graphics.drawable.GradientDrawable) {
-                ((android.graphics.drawable.GradientDrawable) rbg)
-                        .setColor(sel ? 0xFFEFEFEF : Color.TRANSPARENT);
-            }
-
-            // v1.3.3: indicator-glyph colour inversion. The hamburger and
-            // CC glyphs in particular need to flip from warm white to
-            // near-black when the row is selected so they stay visible
-            // against the bright frosted-white selection pill (the
-            // v1.3.2 "white selector blends, icon not visible" issue).
-            // The colour discs ignore the selected flag â they keep
-            // their saturated brand colour in both states. setSelectedState
-            // is a no-op when the state hasn't actually changed, so the
-            // call is safe to fire on every refresh.
-            View first = row.getChildAt(0);
-            if (first instanceof ShortcutTagView) {
-                ((ShortcutTagView) first).setSelectedState(sel);
-            }
-        }
-
-        // The manage-hidden-apps row that used to sit at index `rows` was
-        // removed in v1.3.0; it now lives in the unified settings panel.
-        // No special-case repaint needed here â the slot loop above
-        // covers every visible row.
-
-        // Equalise row widths to the widest row so the menu is exactly as
-        // wide as it needs to be (no dead space) AND the selection pill
-        // aligns across all rows. Only re-measure when bindings/labels
-        // might have changed â selection-only repaints (every UP/DOWN
-        // press) skip this entirely, saving 7 view-measure passes per
-        // navigation event.
-        if (keymapRowsNeedEqualize) {
-            equalizeKeymapRowWidths(col, rows);
-            keymapRowsNeedEqualize = false;
-        }
-    }
-
-    /** Measure every selectable row in the slot column and snap them all to
-     *  the widest measured width. Iterates every LinearLayout child (the
-     *  6 key rows). v1.3.0 dropped the divider + manage row from this
-     *  column â the {@code instanceof LinearLayout} check is kept as a
-     *  defensive guard against future structural drift. Called from
-     *  refreshKeymapRows() after every binding/text change so the menu
-     *  auto-fits the longest app label.
-     *
-     *  <p>v1.4.1 audit: dropped the per-row "restore prevW between
-     *  measure and final-set" pass. The intermediate width does not
-     *  affect the final result â every row is unconditionally re-snapped
-     *  to {@code max} below â so restoring it just to overwrite it on
-     *  the next pass was one wasted {@code setLayoutParams} call (and
-     *  the {@code requestLayout} cascade it triggers) per row. With
-     *  6 rows that's 6 cascades saved per re-equalize. Functional
-     *  output unchanged. */
-    private void equalizeKeymapRowWidths(android.widget.LinearLayout col, int rows) {
-        int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
-        int n = col.getChildCount();
-        int max = 0;
-        // Pass 1: force every row to WRAP_CONTENT (so {@code measure()}
-        // reports the natural intrinsic width, not the previous
-        // {@code max}-snapped width), then measure. We DO NOT restore
-        // here â pass 2 below sets every row to the new {@code max}
-        // unconditionally, so the WRAP_CONTENT state is transient by
-        // construction.
-        for (int i = 0; i < n; i++) {
-            View child = col.getChildAt(i);
-            if (!(child instanceof android.widget.LinearLayout)) continue;
-            ViewGroup.LayoutParams clp = child.getLayoutParams();
-            if (clp != null && clp.width != ViewGroup.LayoutParams.WRAP_CONTENT) {
-                clp.width = ViewGroup.LayoutParams.WRAP_CONTENT;
-                child.setLayoutParams(clp);
-            }
-            child.measure(spec, spec);
-            int w = child.getMeasuredWidth();
-            if (w > max) max = w;
-        }
-        if (max <= 0) return;
-        // Pass 2: snap every row whose width differs from the new max.
-        // Same as before; only the in-between restore pass was redundant.
-        for (int i = 0; i < n; i++) {
-            View child = col.getChildAt(i);
-            if (!(child instanceof android.widget.LinearLayout)) continue;
-            ViewGroup.LayoutParams clp = child.getLayoutParams();
-            if (clp == null || clp.width == max) continue;
-            clp.width = max;
-            child.setLayoutParams(clp);
-        }
-    }
-
-    // ââ App picker mode ââââââââââââââââââââââââââââââââââââââââââ
-
-    /** Enter picker mode for the slot at rowIdx. Hides the slot list,
-     *  rebuilds the chip strip from the current appList (only when its
-     *  size has changed since the last build â chips are cheap but
-     *  rebuilding ~50 of them on every reopen is needless GC pressure),
-     *  and selects the chip matching the current binding (or "None" if
-     *  unassigned). */
-    private void enterAppPicker(int rowIdx) {
-        if (keymapColumn == null || keymapPickerView == null) return;
-        keymapPickerSlotRow = rowIdx;
-        TextView pt = keymapPickerTitle;
-        if (pt != null) {
-            pt.setText(getString(R.string.keymap_pick_app_for, SHORTCUT_LABELS[rowIdx]));
-        }
-        if (keymapPickerBuiltSize != appList.size()) {
-            rebuildPickerChips();
-            keymapPickerBuiltSize = appList.size();
-        } else {
-            // Strip cached from a previous open â top up any chips whose
-            // bitmap was missing from iconCache at build time but has
-            // since been loaded. See refreshHideChipIcons for the same
-            // pattern in the hide-manager strip.
-            refreshPickerChipIcons();
-        }
-        // Pre-select the chip matching the current binding so left/right
-        // navigates from where the user is, not always from the start.
-        // Resolve against the picker's own sorted snapshot â never appList.
-        int kc = SHORTCUT_KEYCODES[rowIdx];
-        String pkg = keyMap.get(kc);
-        int idx = 0; // 0 = "None" sentinel
-        if (pkg != null) {
-            for (int i = 0; i < keymapPickerApps.size(); i++) {
-                if (keymapPickerApps.get(i).packageName.equals(pkg)) { idx = i + 1; break; }
-            }
-        }
-        keymapPickerIdx     = idx;
-        keymapPickerLastIdx = -1;   // force a full repaint on first refresh
-        keymapMode          = KEYMAP_MODE_PICKER;
-        keymapColumn.setVisibility(View.GONE);
-        keymapPickerView.setVisibility(View.VISIBLE);
-        refreshKeymapPicker();
-        // Initial scroll happens after layout â post() so getLeft() of the
-        // selected chip is non-zero.
-        final android.widget.HorizontalScrollView hsv = keymapPickerHsv;
-        if (hsv != null) hsv.post(this::scrollPickerToSelection);
-    }
-
-    /** Cancel the picker without writing anything â return to slot list. */
-    private void exitAppPicker() {
-        keymapMode = KEYMAP_MODE_SLOTS;
-        if (keymapPickerView != null) keymapPickerView.setVisibility(View.GONE);
-        if (keymapColumn     != null) keymapColumn    .setVisibility(View.VISIBLE);
-    }
-
-    /** Commit the highlighted chip as the binding for the current slot row,
-     *  save to SharedPreferences, refresh the slot-list display, and return
-     *  to slot mode. Idx 0 = "None" â delete the binding. */
-    private void commitAppPickerSelection() {
-        int kc = SHORTCUT_KEYCODES[keymapPickerSlotRow];
-        if (keymapPickerIdx <= 0) {
-            keyMap.delete(kc);
-        } else {
-            int appIdx = keymapPickerIdx - 1;
-            // Resolve through the picker's sorted snapshot â the chip the
-            // user highlighted ALWAYS maps to this exact app, regardless of
-            // any later home/drawer reorder.
-            if (appIdx >= 0 && appIdx < keymapPickerApps.size()) {
-                keyMap.put(kc, keymapPickerApps.get(appIdx).packageName);
-            }
-        }
-        saveKeyMap();
-        // Slot-row text just changed â schedule a re-measure on the next
-        // refresh so equalised widths reflect the new app label.
-        keymapRowsNeedEqualize = true;
-        refreshKeymapRows();
-        exitAppPicker();
-    }
-
-    /** Rebuild the chip strip from a stable, alphabetically-sorted snapshot
-     *  of {@link #appList}. Called when the app-list size changes since the
-     *  last build (see enterAppPicker) or when a package broadcast / reconcile
-     *  invalidates the cache â NOT on every reopen. The picker order is
-     *  intentionally INDEPENDENT of the home/drawer order: reordering apps on
-     *  the shelf or in the drawer never changes which chip maps to which
-     *  package, so a binding can't drift onto the wrong app. */
-    private void rebuildPickerChips() {
-        android.widget.LinearLayout strip = keymapPickerStrip;
-        if (strip == null) return;
-        strip.removeAllViews();
-        // Stable alphabetical snapshot â the single source of truth for the
-        // chip order AND for every package lookup the picker performs.
-        keymapPickerApps.clear();
-        keymapPickerApps.addAll(appList);
-        Collections.sort(keymapPickerApps,
-                (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.label, b.label));
-        // First chip is the "Not assigned" sentinel â always present so the
-        // user can clear a binding from the picker without a separate gesture.
-        addPickerChip(strip, getString(R.string.keymap_not_assigned), null, true);
-        for (int i = 0; i < keymapPickerApps.size(); i++) {
-            AppInfo a = keymapPickerApps.get(i);
-            // TV inputs have no app icon in the cache â draw a small input
-            // glyph so the chip isn't blank. Apps use their cached round icon.
-            Bitmap b = (a.tvInputId != null)
-                    ? IconRenderer.generateInputGlyphIcon(dp(20), density)
-                    : ((iconCache != null) ? iconCache.get(a.packageName) : null);
-            addPickerChip(strip, a.label, b, false);
-        }
-    }
-
-    /** Mirror of {@link #refreshHideChipIcons} for the keymap picker strip.
-     *  The picker has a leading "Not assigned" sentinel chip with no
-     *  ImageView, so chip i in the strip corresponds to keymapPickerApps[i-1]. */
-    private void refreshPickerChipIcons() {
-        android.widget.LinearLayout strip = keymapPickerStrip;
-        if (strip == null || iconCache == null) return;
-        int n = Math.min(strip.getChildCount() - 1, keymapPickerApps.size());
-        for (int i = 0; i < n; i++) {
-            View chip = strip.getChildAt(i + 1); // +1 skips the sentinel
-            if (!(chip instanceof android.widget.LinearLayout)) continue;
-            android.widget.LinearLayout cl = (android.widget.LinearLayout) chip;
-            // Picker app-chip child layout: [icon (0), label (1)].
-            View v = cl.getChildAt(0);
-            if (!(v instanceof ImageView)) continue;
-            ImageView iv = (ImageView) v;
-            if (iv.getVisibility() == View.VISIBLE && iv.getDrawable() != null) continue;
-            Bitmap b = iconCache.get(keymapPickerApps.get(i).packageName);
-            if (b != null) {
-                iv.setImageBitmap(b);
-                iv.setVisibility(View.VISIBLE);
-            }
-        }
-    }
-
-    /** Live-update hook called from the icon-delivery callbacks in
-     *  {@link #preWarmIcon} / {@link #loadIconAsync}. If either chip strip
-     *  is currently visible, refresh the matching chip's ImageView so the
-     *  user sees the icon appear without having to close and reopen the
-     *  overlay. The keymap slot rows (which can also display a hidden
-     *  app's icon as a binding miniature) are repainted via the cheap
-     *  {@link #refreshKeymapRows} call when in slot mode. */
-    private void onIconLoaded(String pkg, Bitmap bmp) {
-        if (pkg == null || bmp == null) return;
-        // Cheap early-out: skip everything if the keymap overlay isn't on
-        // screen. hideKeymapOverlay leaves the inner sub-views (column /
-        // picker / hide) at their pre-close visibilities, so checking the
-        // top-level overlay is the only reliable "is the user looking at
-        // this right now?" signal.
-        FrameLayout ko = keymapOverlay;
-        if (ko == null || ko.getVisibility() != View.VISIBLE) return;
-        // Hide-manager strip: rows are indexed by hideListApps (the filtered
-        // subset of hidden apps), NOT by appList. Indexing the strip with the
-        // appList index painted the icon onto the wrong hidden row (icon/name
-        // mismatch). Match by package against hideListApps instead.
-        if (keymapMode == KEYMAP_MODE_HIDE) {
-            android.widget.LinearLayout hStrip = keymapHideStrip;
-            if (hStrip != null) {
-                int rows = Math.min(hStrip.getChildCount(), hideListApps.size());
-                for (int i = 0; i < rows; i++) {
-                    if (pkg.equals(hideListApps.get(i).packageName)) {
-                        setChipIcon(hStrip.getChildAt(i), 0, bmp);
-                        break;
-                    }
-                }
-            }
-        }
-        // Picker strip: match by package against the picker's sorted snapshot
-        // (the leading "Not assigned" sentinel offsets chip indices by 1).
-        if (keymapMode == KEYMAP_MODE_PICKER) {
-            android.widget.LinearLayout pStrip = keymapPickerStrip;
-            if (pStrip != null) {
-                for (int i = 0, n = keymapPickerApps.size(); i < n; i++) {
-                    if (pkg.equals(keymapPickerApps.get(i).packageName)) {
-                        if ((i + 1) < pStrip.getChildCount())
-                            setChipIcon(pStrip.getChildAt(i + 1), 0, bmp);
-                        break;
-                    }
-                }
-            }
-        }
-        // Slot rows: only when the slot list is the active sub-mode AND
-        // the just-loaded package is actually bound to a slot. Without
-        // the binding check the slot card is repainted on every icon
-        // delivery during the cold-start icon flood (~50 deliveries on
-        // a typical TV) â each repaint walks all 6 rows, re-checks the
-        // bitmap cache, and re-mutates colours / GradientDrawable
-        // backgrounds. Most of those repaints are pure noise because
-        // the package whose icon just landed isn't shown anywhere on
-        // the slot card. The size of keyMap is bounded by the
-        // SHORTCUT_KEYCODES.length (6) so the inner scan is constant
-        // work per delivery.
-        if (keymapMode == KEYMAP_MODE_SLOTS) {
-            boolean bound = false;
-            for (int i = 0, n = keyMap.size(); i < n; i++) {
-                if (pkg.equals(keyMap.valueAt(i))) { bound = true; break; }
-            }
-            if (bound) refreshKeymapRows();
-        }
-    }
-
-    /** Set the bitmap on an ImageView at a fixed child index inside a chip
-     *  LinearLayout. Used by {@link #onIconLoaded} to top up a single
-     *  chip's icon without touching its other state. */
-    private void setChipIcon(View chip, int childIdx, Bitmap bmp) {
-        if (!(chip instanceof android.widget.LinearLayout)) return;
-        android.widget.LinearLayout cl = (android.widget.LinearLayout) chip;
-        View v = cl.getChildAt(childIdx);
-        if (!(v instanceof ImageView)) return;
-        ImageView iv = (ImageView) v;
-        iv.setImageBitmap(bmp);
-        iv.setVisibility(View.VISIBLE);
-    }
-
-    private void addPickerChip(android.widget.LinearLayout strip,
-                               String label, Bitmap icon, boolean isNone) {
-        android.widget.LinearLayout chip = new android.widget.LinearLayout(this);
-        chip.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setPadding(dp(10), dp(7), dp(12), dp(7));
-        android.graphics.drawable.GradientDrawable bg =
-                new android.graphics.drawable.GradientDrawable();
-        bg.setColor(Color.TRANSPARENT);
-        bg.setCornerRadius(dp(10));
-        chip.setBackground(bg);
-
-        // Icon slot: present for app chips. Cache miss at build time
-        // uses INVISIBLE (reserves layout space, doesn't draw) so a
-        // later icon delivery via {@link #setChipIcon} flips visibility
-        // VISIBLE without changing the chip's measured width. See the
-        // {@link #addHideRow} javadoc for the visual rationale â the
-        // GONE â VISIBLE alternative made chips visibly resize on
-        // every async icon load and shifted neighbours along the strip.
-        if (!isNone) {
-            ImageView iv = new ImageView(this);
-            if (icon != null) { iv.setImageBitmap(icon); iv.setVisibility(View.VISIBLE); }
-            else              { iv.setVisibility(View.INVISIBLE); }
-            clipCircular(iv);   // round small icon
-            android.widget.LinearLayout.LayoutParams ivLp =
-                    new android.widget.LinearLayout.LayoutParams(dp(20), dp(20));
-            ivLp.setMarginEnd(dp(7));
-            chip.addView(iv, ivLp);
-        }
-
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
-        tv.setTypeface(Typeface.create(isNone ? "sans-serif" : "sans-serif-medium",
-                Typeface.NORMAL));
-        tv.setTextColor(0x99FFFFFF);
-        tv.setSingleLine(true);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
-        tv.setMaxWidth(dp(150));
-        chip.addView(tv);
-
-        android.widget.LinearLayout.LayoutParams clp =
-                new android.widget.LinearLayout.LayoutParams(WRAP, WRAP);
-        clp.setMarginEnd(dp(7));
-        strip.addView(chip, clp);
-    }
-
-    /** Repaint chip styles to reflect the current selection and scroll the
-     *  selected chip into the viewport.
-     *
-     *  Two paint modes:
-     *    â¢ prev < 0 â first paint after entering picker mode. We must do a
-     *      FULL sweep here, instantly resetting every chip's pill colour /
-     *      text colour / scale to the idle state and then highlighting only
-     *      the current one. This is the fix for the "2 or 3 selectors at
-     *      once" bug: previous picker sessions left their selected chip
-     *      scaled-up + bright-pilled, and the cheap two-chip diff path
-     *      below could not undo those stale highlights.
-     *    â¢ prev â¥ 0 â in-session navigation. Only the two chips that
-     *      changed are touched (animated), keeping per-keypress work O(1). */
-    private void refreshKeymapPicker() {
-        android.widget.LinearLayout strip = keymapPickerStrip;
-        if (strip == null) return;
-        int n = strip.getChildCount();
-        if (n == 0) return;
-        int prev = keymapPickerLastIdx;
-        int curr = keymapPickerIdx;
-        if (prev < 0) {
-            // Full reset â instant (no animation) so we don't trigger N
-            // simultaneous spring animations across the whole strip.
-            for (int i = 0; i < n; i++) {
-                if (i == curr) continue;
-                paintPickerChip(strip.getChildAt(i), false, false);
-            }
-            if (curr >= 0 && curr < n) {
-                // Animate just the new selection in for a subtle pop.
-                paintPickerChip(strip.getChildAt(curr), true, true);
-            }
-        } else if (prev != curr) {
-            if (prev < n) paintPickerChip(strip.getChildAt(prev), false, true);
-            if (curr >= 0 && curr < n) paintPickerChip(strip.getChildAt(curr), true, true);
-        }
-        // prev == curr (and â¥ 0): nothing visual changed â skip work.
-        keymapPickerLastIdx = curr;
-        scrollPickerToSelection();
-    }
-
-    private void paintPickerChip(View chip, boolean sel, boolean animate) {
-        if (chip == null) return;
-        // Inverted pill: selected chip is bright frosted-white with
-        // dark text; idle chips are transparent with light text. Same
-        // language as the slot rows and the toolbar buttons.
-        android.graphics.drawable.Drawable bgd = chip.getBackground();
-        if (bgd instanceof android.graphics.drawable.GradientDrawable) {
-            ((android.graphics.drawable.GradientDrawable) bgd)
-                    .setColor(sel ? 0xFFEFEFEF : Color.TRANSPARENT);
-        }
-        if (chip instanceof android.widget.LinearLayout) {
-            android.widget.LinearLayout cl = (android.widget.LinearLayout) chip;
-            View last = cl.getChildAt(cl.getChildCount() - 1);
-            if (last instanceof TextView) {
-                ((TextView) last).setTextColor(sel ? 0xFF111114 : 0x99FFFFFF);
-            }
-        }
-        chip.animate().cancel();
-        float targetScale = sel ? 1.05f : 1f;
-        if (animate) {
-            chip.animate()
-                    .scaleX(targetScale).scaleY(targetScale)
-                    .setDuration(140)
-                    .setInterpolator(FOCUS_EASE)
-                    .start();
-        } else {
-            chip.setScaleX(targetScale);
-            chip.setScaleY(targetScale);
-        }
-    }
-
-    /** Auto-scroll the horizontal strip so the selected chip is visible
-     *  with a small margin. Smooth-scroll keeps the focus motion premium. */
-    private void scrollPickerToSelection() {
-        android.widget.HorizontalScrollView hsv = keymapPickerHsv;
-        android.widget.LinearLayout strip = keymapPickerStrip;
-        if (hsv == null || strip == null) return;
-        if (keymapPickerIdx < 0 || keymapPickerIdx >= strip.getChildCount()) return;
-        View chip = strip.getChildAt(keymapPickerIdx);
-        if (chip == null) return;
-        if (chip.getWidth() == 0) {
-            // Layout hasn't run yet â try again next frame.
-            hsv.post(this::scrollPickerToSelection);
-            return;
-        }
-        int chipLeft  = chip.getLeft();
-        int chipRight = chip.getRight();
-        int viewLeft  = hsv.getScrollX();
-        int viewRight = viewLeft + hsv.getWidth();
-        int margin    = dp(40);
-        if (chipLeft < viewLeft + margin) {
-            hsv.smoothScrollTo(Math.max(0, chipLeft - margin), 0);
-        } else if (chipRight > viewRight - margin) {
-            hsv.smoothScrollTo(chipRight - hsv.getWidth() + margin, 0);
-        }
-    }
-
-    /** D-pad navigation inside the overlay. Routes by current mode:
-     *
-     *  SLOT mode:
-     *    UP/DOWN â move slot selection
-     *    OK      â enter picker for the selected slot
-     *    BACK    â close the overlay
-     *
-     *  PICKER mode:
-     *    LEFT/RIGHT â move chip selection (auto-scrolls)
-     *    OK         â commit the chip and return to slot mode
-     *    BACK       â cancel and return to slot mode
-     *
-     *  All other keys are swallowed so unmapped remote buttons don't
-     *  bleed through and trigger their (potentially mapped) shortcut
-     *  while the user is configuring shortcuts. */
-    private boolean handleKeymapOverlayKey(KeyEvent ev) {
-        if (ev.getAction() != KeyEvent.ACTION_DOWN) {
-            // Eat KEY_UP only for keys we actually consume on KEY_DOWN. Volume,
-            // power, and the system keys below stay routed to the platform so
-            // the user can still control the device while configuring shortcuts.
-            return !isLetThroughKey(ev.getKeyCode());
-        }
-        int kc = ev.getKeyCode();
-        // Volume / mute / power / system keys must keep working even while
-        // the overlay is open â the overlay is a launcher-level dropdown,
-        // not a hardware-blocking modal. Returning false here lets
-        // dispatchKeyEvent fall through to super so the platform delivers
-        // the key to its global handler (AudioService, PowerManager, etc.).
-        if (isLetThroughKey(kc)) return false;
-        if (keymapMode == KEYMAP_MODE_PICKER) return handleKeymapPickerKey(kc);
-        if (keymapMode == KEYMAP_MODE_HIDE)   return handleKeymapHideKey(kc);
-        return handleKeymapSlotsKey(kc);
-    }
-
-    /** Keys the keymap overlay must NOT swallow. Volume / mute / power are
-     *  device-control concerns the launcher has no business eating; HOME
-     *  already delivers via the platform's HOME route (we are HOME) so
-     *  letting it through is harmless and consistent. */
-    private static boolean isLetThroughKey(int kc) {
-        switch (kc) {
-            case KeyEvent.KEYCODE_VOLUME_UP:
-            case KeyEvent.KEYCODE_VOLUME_DOWN:
-            case KeyEvent.KEYCODE_VOLUME_MUTE:
-            case KeyEvent.KEYCODE_POWER:
-            case KeyEvent.KEYCODE_SLEEP:
-            case KeyEvent.KEYCODE_WAKEUP:
-            case KeyEvent.KEYCODE_HOME:
-            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
-            case KeyEvent.KEYCODE_MEDIA_PLAY:
-            case KeyEvent.KEYCODE_MEDIA_PAUSE:
-            case KeyEvent.KEYCODE_MEDIA_STOP:
-            case KeyEvent.KEYCODE_MEDIA_NEXT:
-            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    private boolean handleKeymapSlotsKey(int kc) {
-        // 6 key bindings only â the v1.2.x "manage hidden apps" 7th row
-        // moved to the unified settings panel in v1.3.0.
-        int rows = SHORTCUT_LABELS.length;
-        switch (kc) {
-            case KeyEvent.KEYCODE_DPAD_UP:
-                keymapSelectedRow = (keymapSelectedRow - 1 + rows) % rows;
-                refreshKeymapRows(); return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                keymapSelectedRow = (keymapSelectedRow + 1) % rows;
-                refreshKeymapRows(); return true;
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-            case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_BUTTON_A:
-                enterAppPicker(keymapSelectedRow);
-                return true;
-            case KeyEvent.KEYCODE_BACK:
-            case KeyEvent.KEYCODE_ESCAPE:
-                hideKeymapOverlay(); return true;
-        }
-        // Swallow everything else â see method javadoc.
-        return true;
-    }
-
-    private boolean handleKeymapPickerKey(int kc) {
-        android.widget.LinearLayout strip = keymapPickerStrip;
-        int n = strip == null ? 0 : strip.getChildCount();
-        switch (kc) {
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-                if (n > 0) keymapPickerIdx = Math.max(0, keymapPickerIdx - 1);
-                refreshKeymapPicker(); return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (n > 0) keymapPickerIdx = Math.min(n - 1, keymapPickerIdx + 1);
-                refreshKeymapPicker(); return true;
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-            case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_BUTTON_A:
-                commitAppPickerSelection(); return true;
-            case KeyEvent.KEYCODE_BACK:
-            case KeyEvent.KEYCODE_ESCAPE:
-                exitAppPicker(); return true;
-        }
-        // Swallow everything else â see handleKeymapOverlayKey javadoc.
-        return true;
-    }
-
-    // ââ Hide-manager mode ââââââââââââââââââââââââââââââââââââââââââââââââ
-    //
-    // Vertical, OK-toggleable list of every installed app inside the same
-    // card that hosts the slot list and picker. Rows are built once per
-    // appList-size change (see keymapHideBuiltSize) and reused across
-    // opens. Toggling repaints only the check mark of the affected row;
-    // the shelf is re-filtered exactly once when the overlay is closed
-    // (see hideKeymapOverlay) so a heavy session of multiple toggles
-    // doesn't trigger N shelf rebuilds.
-
-    /** Enter hide mode â swap the slot list for the hide chip strip,
-     *  rebuild chips on first open / after a package change, and pre-select
-     *  the first chip. Mirrors enterAppPicker exactly so the UX feels
-     *  identical between the two card sub-modes. */
-    private void enterHideManager() {
-        if (keymapColumn == null || keymapHideView == null) return;
-        // The hidden-apps list depends on the hiddenApps SET (not appList
-        // size), and it's small, so just rebuild it on every open â cheap and
-        // always correct after a hide/unhide or package change.
-        buildHideChips();
-        int n = hideListApps.size();
-        keymapHideIdx     = n > 0 ? 0 : -1;
-        keymapHideLastIdx = -1;       // force a full repaint on first refresh
-        keymapMode        = KEYMAP_MODE_HIDE;
-        keymapColumn   .setVisibility(View.GONE);
-        if (keymapPickerView != null) keymapPickerView.setVisibility(View.GONE);
-        keymapHideView .setVisibility(View.VISIBLE);
-        refreshHideStrip();
-        // Initial scroll happens after layout â post() so getTop() of the
-        // selected row is valid.
-        final android.widget.ScrollView sv = keymapHideScroll;
-        if (sv != null) sv.post(this::scrollHideToSelection);
-    }
-
-    /** Cancel the hide manager and return to slot mode. The shelf is
-     *  re-filtered only on overlay close (see hideKeymapOverlay) so
-     *  exiting hide mode without closing the overlay leaves the shelf
-     *  alone â cheap, and avoids a flicker behind the dim.
-     *
-     *  <p>v1.3.0: when the user entered HIDE directly from the settings
-     *  panel (the "Manage hidden apps" row), Back from HIDE should NOT
-     *  drop the user into the SLOTS list (which the user never opened
-     *  and doesn't expect to see). The
-     *  {@link #hideManagerSkipSlotsOnExit} flag â set in
-     *  {@link #activateSettingsRow} alongside
-     *  {@link #keymapOpenedFromSettings} â short-circuits the SLOTS
-     *  return path and dismisses the keymap card directly, which then
-     *  re-opens the settings panel via the existing keymap â settings
-     *  hand-off (so the user lands at "settings panel, Manage hidden
-     *  apps row selected"). */
-    private void exitHideManager() {
-        if (hideManagerSkipSlotsOnExit) {
-            hideManagerSkipSlotsOnExit = false;
-            hideKeymapOverlay();
-            return;
-        }
-        keymapMode = KEYMAP_MODE_SLOTS;
-        if (keymapHideView != null) keymapHideView.setVisibility(View.GONE);
-        if (keymapColumn   != null) keymapColumn  .setVisibility(View.VISIBLE);
-        // Land focus back on the row the user came from. Pre-v1.3.0 this
-        // was SHORTCUT_LABELS.length (the manage-hidden-apps 7th row),
-        // but that row is now in the settings panel â fall back to the
-        // first slot row when re-entering SLOTS from HIDE within the
-        // keymap card itself.
-        keymapSelectedRow = 0;
-        refreshKeymapRows();
-    }
-
-    /** Build the hide-manager chip strip from the current appList. Called
-     *  only when the app list size has changed since the last build, or
-     *  when a package broadcast invalidates the cache. Each chip is the
-     *  same horizontal LinearLayout shape used by the keymap picker:
-     *  [icon (20dp)] [label]. The hidden flag is encoded entirely as a
-     *  paint flag on the label TextView (Paint.STRIKE_THRU_TEXT_FLAG),
-     *  so toggling state is a single setPaintFlags() call â no view
-     *  insert/remove churn, no visibility flip, no allocation. */
-    private void buildHideChips() {
-        android.widget.LinearLayout strip = keymapHideStrip;
-        if (strip == null) return;
-        strip.removeAllViews();
-        hideListApps.clear();
-        // Only hidden apps appear here, in stable ALPHABETICAL order â row
-        // i â hideListApps.get(i). The order is independent of the
-        // home/drawer order so it never shifts under a reorder, and every
-        // consumer (toggle, icon top-up, live icon delivery) resolves
-        // through this same list by package.
-        for (int i = 0; i < appList.size(); i++) {
-            AppInfo a = appList.get(i);
-            if (hiddenApps.contains(a.packageName)) hideListApps.add(a);
-        }
-        Collections.sort(hideListApps,
-                (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.label, b.label));
-        for (int i = 0; i < hideListApps.size(); i++) {
-            AppInfo a = hideListApps.get(i);
-            // TV inputs have no cached app icon â use a small input glyph.
-            Bitmap b = (a.tvInputId != null)
-                    ? IconRenderer.generateInputGlyphIcon(dp(22), density)
-                    : ((iconCache != null) ? iconCache.get(a.packageName) : null);
-            addHideRow(strip, a.label, b);
-        }
-        if (hideListApps.isEmpty()) {
-            // Non-selectable placeholder so the card never collapses to a
-            // bare header. keymapHideIdx stays -1 (set by the caller) so the
-            // nav/toggle handlers treat the list as empty.
-            addHidePlaceholderRow(strip, getString(R.string.keymap_hide_empty));
-        }
-        keymapHideBuiltSize = appList.size();
-    }
-
-    /** A single non-interactive row used as the hidden-apps empty state. */
-    private void addHidePlaceholderRow(android.widget.LinearLayout list, String text) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        tv.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        tv.setTextColor(0x80FFFFFF);
-        tv.setSingleLine(true);
-        tv.setPadding(dp(10), dp(7), dp(12), dp(7));
-        android.widget.LinearLayout.LayoutParams lp =
-                new android.widget.LinearLayout.LayoutParams(WRAP, dp(HIDE_ROW_H_DP));
-        list.addView(tv, lp);
-    }
-
-    /** Walk the existing hide-manager chip strip and update any chip whose
-     *  ImageView is hidden (icon was null at build time) with the bitmap
-     *  now in iconCache. The strip is built once per app-list-size change
-     *  to avoid view churn on every reopen, but the underlying iconCache
-     *  populates asynchronously and lazily â so a chip built before the
-     *  icon was loaded would otherwise stay icon-less for the launcher's
-     *  lifetime. The fix is allocation-free: each chip already has the
-     *  ImageView slot reserved (kept GONE for layout consistency); we just
-     *  toggle visibility and set the bitmap. */
-    private void refreshHideChipIcons() {
-        android.widget.LinearLayout strip = keymapHideStrip;
-        if (strip == null || iconCache == null) return;
-        int n = Math.min(strip.getChildCount(), hideListApps.size());
-        for (int i = 0; i < n; i++) {
-            View chip = strip.getChildAt(i);
-            if (!(chip instanceof android.widget.LinearLayout)) continue;
-            android.widget.LinearLayout cl = (android.widget.LinearLayout) chip;
-            // Hide chip child layout: [icon (0), label (1)].
-            View v = cl.getChildAt(0);
-            if (!(v instanceof ImageView)) continue;
-            ImageView iv = (ImageView) v;
-            if (iv.getVisibility() == View.VISIBLE && iv.getDrawable() != null) continue;
-            Bitmap b = iconCache.get(hideListApps.get(i).packageName);
-            if (b != null) {
-                iv.setImageBitmap(b);
-                iv.setVisibility(View.VISIBLE);
-            }
-        }
-    }
-
-    /** Build one hide-manager <em>row</em> (v1.5.0 vertical list): a round
-     *  app icon + label, full row width so the selection pill spans it. The
-     *  hidden flag is applied later by {@link #paintHideRow} as a
-     *  strike-through on the label. Mirrors the button-shortcut slot rows. */
-    private void addHideRow(android.widget.LinearLayout list,
-                            String label, Bitmap icon) {
-        android.widget.LinearLayout row = new android.widget.LinearLayout(this);
-        row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(10), dp(7), dp(12), dp(7));
-        android.graphics.drawable.GradientDrawable bg =
-                new android.graphics.drawable.GradientDrawable();
-        bg.setColor(Color.TRANSPARENT);
-        bg.setCornerRadius(dp(9));
-        row.setBackground(bg);
-
-        // Round app icon. The slot is always present (INVISIBLE on a cache
-        // miss) so the label never shifts when the bitmap lands.
-        ImageView iv = new ImageView(this);
-        if (icon != null) { iv.setImageBitmap(icon); iv.setVisibility(View.VISIBLE); }
-        else              { iv.setVisibility(View.INVISIBLE); }
-        clipCircular(iv);
-        android.widget.LinearLayout.LayoutParams ivLp =
-                new android.widget.LinearLayout.LayoutParams(dp(22), dp(22));
-        ivLp.setMarginEnd(dp(10));
-        row.addView(iv, ivLp);
-
-        TextView tv = new TextView(this);
-        tv.setText(label);
-        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
-        tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        tv.setTextColor(0x99FFFFFF);
-        tv.setSingleLine(true);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
-        // WRAP + maxWidth: short names keep the row (and the whole panel)
-        // compact; long names ellipsize at the cap so no name can blow the
-        // card out or add variable dead space.
-        tv.setMaxWidth(dp(HIDE_LABEL_MAX_W_DP));
-        android.widget.LinearLayout.LayoutParams tvLp =
-                new android.widget.LinearLayout.LayoutParams(WRAP, WRAP);
-        row.addView(tv, tvLp);
-
-        android.widget.LinearLayout.LayoutParams rlp =
-                new android.widget.LinearLayout.LayoutParams(MATCH, dp(HIDE_ROW_H_DP));
-        rlp.bottomMargin = dp(2);
-        list.addView(row, rlp);
-    }
-
-    /** Repaint chip styles to reflect current selection AND hidden state.
-     *  Two paint modes (same dispatch pattern as refreshKeymapPicker):
-     *    â¢ prev < 0 â first paint after entering hide mode. Full sweep:
-     *      every chip's pill colour / text colour / strike-through / scale.
-     *    â¢ prev â¥ 0 â in-session navigation. Only the two chips that
-     *      changed selection are repainted. The toggled chip's strike-
-     *      through is updated separately by {@link #toggleSelectedHide}. */
-    private void refreshHideStrip() {
-        android.widget.LinearLayout strip = keymapHideStrip;
-        if (strip == null) return;
-        int n = strip.getChildCount();
-        if (n == 0) return;
-        int prev = keymapHideLastIdx;
-        int curr = keymapHideIdx;
-        // Every row in this list is a hidden app, so there is no per-row
-        // "hidden" distinction to encode â pass hidden=false (no strike).
-        if (prev < 0) {
-            // Full sweep â paint every row's idle state, then highlight the
-            // current one.
-            for (int i = 0; i < n; i++) {
-                paintHideRow(strip.getChildAt(i), i == curr, false, false);
-            }
-        } else if (prev != curr) {
-            if (prev >= 0 && prev < n) paintHideRow(strip.getChildAt(prev), false, false, true);
-            if (curr >= 0 && curr < n) paintHideRow(strip.getChildAt(curr), true,  false, true);
-        }
-        keymapHideLastIdx = curr;
-        scrollHideToSelection();
-    }
-
-    /** Single source of truth for a hide-<em>row</em>'s visual state. Matches
-     *  the slot-row paint: selected â dark text on a bright pill; idle â
-     *  light text on transparent. Hidden adds a strike-through on the label
-     *  so the flag is legible in both states. (No scale â rows aren't chips.) */
-    private void paintHideRow(View row, boolean sel, boolean hidden, boolean animate) {
-        if (row == null) return;
-        android.graphics.drawable.Drawable bgd = row.getBackground();
-        if (bgd instanceof android.graphics.drawable.GradientDrawable) {
-            ((android.graphics.drawable.GradientDrawable) bgd)
-                    .setColor(sel ? 0xFFEFEFEF : Color.TRANSPARENT);
-        }
-        if (row instanceof android.widget.LinearLayout) {
-            android.widget.LinearLayout cl = (android.widget.LinearLayout) row;
-            View last = cl.getChildAt(cl.getChildCount() - 1);
-            if (last instanceof TextView) {
-                TextView tv = (TextView) last;
-                if (sel) tv.setTextColor(0xFF111114);
-                else     tv.setTextColor(hidden ? 0x66FFFFFF : 0x99FFFFFF);
-                int flags = tv.getPaintFlags();
-                if (hidden) flags |=  Paint.STRIKE_THRU_TEXT_FLAG;
-                else        flags &= ~Paint.STRIKE_THRU_TEXT_FLAG;
-                tv.setPaintFlags(flags);
-            }
-        }
-    }
-
-    /** OK on a row in the hidden-apps manager UNHIDES that app (every row in
-     *  this list is a hidden app). Persists the change, re-filters the shelf
-     *  on overlay close (keymapHideDirty), and rebuilds the list so the now-
-     *  visible app drops out â keeping the manager strictly "hidden apps only".
-     *  Hiding is done from the long-press context menu, not here. */
-    private void toggleSelectedHide() {
-        int idx = keymapHideIdx;
-        if (idx < 0 || idx >= hideListApps.size()) return;
-        String pkg = hideListApps.get(idx).packageName;
-        AppInfo unhidden = hideListApps.get(idx);
-        hiddenApps.remove(pkg);
-        saveHiddenApps();
-        // Land the returning app at the FRONT of the drawer rather than letting
-        // it reclaim its old home-row slot (which would bump a current favourite
-        // down into the drawer). Keeps the user's visible home row exactly as it
-        // is and treats unhide as "bring it back into the drawer".
-        repositionUnhiddenIntoDrawer(unhidden);
-        keymapHideDirty = true;
-        // Rebuild the "hidden only" list (the unhidden app is now gone) and
-        // clamp the cursor to the new, shorter list.
-        buildHideChips();
-        int n = hideListApps.size();
-        keymapHideIdx     = n > 0 ? Math.min(idx, n - 1) : -1;
-        keymapHideLastIdx = -1;   // force a full repaint
-        refreshHideStrip();
-    }
-
-    /** Re-place a just-unhidden app at the FIRST drawer slot (immediately past
-     *  the home segment) instead of leaving it at its old index â which, if
-     *  that index fell inside the home row, would push a current favourite out
-     *  to the drawer. The home row keeps exactly the apps it shows now; the
-     *  returning app joins the top of the drawer.
-     *
-     *  <p>Positional model (see {@link HomeDrawerModel}): the home row is the
-     *  first {@code effectiveHomeCount} visible apps. We remove the app and
-     *  re-insert it at the {@link #appList} index whose visible rank equals
-     *  {@code hc}, so its new visible rank is exactly the first drawer slot.
-     *  When there aren't enough visible apps to fill the home row it simply
-     *  lands at the end (still in the home row â unavoidable, and correct).
-     *  The new order is persisted; the shelf/drawer rebuild on the hide-manager
-     *  close (keymapHideDirty) renders it. */
-    private void repositionUnhiddenIntoDrawer(AppInfo app) {
-        if (app == null) return;
-        int hc = effectiveHomeCount(countVisible(appList));   // app is already un-hidden here
-        if (!appList.remove(app)) return;
-        int seen = 0, insertAt = appList.size();
-        for (int i = 0, n = appList.size(); i < n; i++) {
-            if (!hiddenApps.contains(appList.get(i).packageName)) {
-                if (seen == hc) { insertAt = i; break; }
-                seen++;
-            }
-        }
-        appList.add(insertAt, app);
-        saveOrder();
-    }
-
-    /** Auto-scroll the vertical list so the selected row stays in view with
-     *  a small margin (v1.5.0 â was a horizontal strip scroll). */
-    private void scrollHideToSelection() {
-        android.widget.ScrollView sv = keymapHideScroll;
-        android.widget.LinearLayout strip = keymapHideStrip;
-        if (sv == null || strip == null) return;
-        if (keymapHideIdx < 0 || keymapHideIdx >= strip.getChildCount()) return;
-        View row = strip.getChildAt(keymapHideIdx);
-        if (row == null) return;
-        if (row.getHeight() == 0) {
-            sv.post(this::scrollHideToSelection);
-            return;
-        }
-        int top    = row.getTop();
-        int bottom = row.getBottom();
-        int viewTop    = sv.getScrollY();
-        int viewBottom = viewTop + sv.getHeight();
-        int margin     = dp(6);
-        if (top < viewTop + margin) {
-            sv.smoothScrollTo(0, Math.max(0, top - margin));
-        } else if (bottom > viewBottom - margin) {
-            sv.smoothScrollTo(0, bottom - sv.getHeight() + margin);
-        }
-    }
-
-    private boolean handleKeymapHideKey(int kc) {
-        int n = hideListApps.size();
-        switch (kc) {
-            case KeyEvent.KEYCODE_DPAD_UP:
-                if (n > 0) keymapHideIdx = Math.max(0, keymapHideIdx - 1);
-                refreshHideStrip(); return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (n > 0) keymapHideIdx = Math.min(n - 1, keymapHideIdx + 1);
-                refreshHideStrip(); return true;
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-            case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_BUTTON_A:
-                toggleSelectedHide(); return true;
-            case KeyEvent.KEYCODE_BACK:
-            case KeyEvent.KEYCODE_ESCAPE:
-                exitHideManager(); return true;
-        }
-        // Swallow everything else â see handleKeymapOverlayKey javadoc.
-        return true;
-    }
-
-    private void preWarmIcon(AppInfo app) {
+    void preWarmIcon(AppInfo app) {
         String key = app.packageName;
         if (iconCache.get(key) != null || iconInflight.containsKey(key)) return;
         // Register an empty waiter list â visible cells self-register via loadIconAsync/bind().
@@ -5657,7 +4182,7 @@ public class LauncherActivity extends Activity {
                     // shelf-delivery path short-circuited above (pending
                     // null after onTrimMemory clear) so the chip strip
                     // still picks up the new cache entry.
-                    if (fb != null) onIconLoaded(key, fb);
+                    if (fb != null) KeymapOverlay.onIconLoaded(this, key, fb);
                 });
             });
         } catch (java.util.concurrent.RejectedExecutionException e) { iconInflight.remove(key); }
@@ -6315,7 +4840,7 @@ public class LauncherActivity extends Activity {
      *  @param card                  the card whose LayoutParams will be mutated
      *  @param defaultTopMarginPx    fallback top margin in px
      *  @param defaultRightMarginPx  fallback right margin in px */
-    private void anchorCardUnderGear(View card,
+    void anchorCardUnderGear(View card,
                                      int defaultTopMarginPx,
                                      int defaultRightMarginPx) {
         int topMargin   = defaultTopMarginPx;
@@ -6373,7 +4898,7 @@ public class LauncherActivity extends Activity {
      *  shared {@link #iconCache} (a pure view-level clip, no extra bitmap).
      *  Used so the chip icons stay the familiar small round app icons while
      *  the home / drawer tiles use their own larger artwork. */
-    private static void clipCircular(View v) {
+    static void clipCircular(View v) {
         v.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View view, Outline outline) {
                 int w = view.getWidth(), h = view.getHeight();
