@@ -69,7 +69,7 @@ internal fun LauncherActivity.buildKeymapOverlay() {
     col.orientation = android.widget.LinearLayout.VERTICAL
 
     val nameColW = dp(56)
-    for (i in 0 until SHORTCUT_LABELS.length) {
+    for (i in 0 until SHORTCUT_LABELS.size) {
         val row = android.widget.LinearLayout(this)
         row.orientation = android.widget.LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
@@ -79,7 +79,7 @@ internal fun LauncherActivity.buildKeymapOverlay() {
         rowBg.setColor(Color.TRANSPARENT)
         row.background = rowBg
 
-        val tag = LauncherActivity.ShortcutTagView(this, SHORTCUT_GLYPHS[i], SHORTCUT_TAGS[i])
+        val tag = ShortcutTagView(this, LauncherActivity.SHORTCUT_GLYPHS[i], LauncherActivity.SHORTCUT_TAGS[i])
         val tagLp = android.widget.LinearLayout.LayoutParams(dp(11), dp(11))
         tagLp.setMarginEnd(dp(8))
         row.addView(tag, tagLp)
@@ -305,7 +305,7 @@ internal fun LauncherActivity.hideKeymapOverlay() {
             .alpha(0f)
             .scaleX(0.96f)
             .scaleY(0.9f)
-            .translationY(-dp(4))
+            .translationY(-dp(4).toFloat())
             .setDuration(110)
             .setInterpolator(LauncherActivity.MENU_OUT)
             .withLayer()
@@ -381,7 +381,7 @@ internal fun LauncherActivity.refreshKeymapRows() {
         }
 
         val first = row.getChildAt(0)
-        if (first is LauncherActivity.ShortcutTagView) {
+        if (first is ShortcutTagView) {
             first.setSelectedState(sel)
         }
     }
@@ -466,7 +466,7 @@ internal fun LauncherActivity.exitAppPicker() {
 }
 
 internal fun LauncherActivity.commitAppPickerSelection() {
-    val kc = SHORTCUT_KEYCODES[keymapPickerSlotRow]
+    val kc = LauncherActivity.SHORTCUT_KEYCODES[keymapPickerSlotRow]
     if (keymapPickerIdx <= 0) {
         keyMap.delete(kc)
     } else {
@@ -959,7 +959,7 @@ internal fun LauncherActivity.toggleSelectedHide() {
     refreshHideStrip()
 }
 
-internal fun LauncherActivity.repositionUnhiddenIntoDrawer(app: LauncherActivity.AppInfo?) {
+internal fun LauncherActivity.repositionUnhiddenIntoDrawer(app: AppInfo?) {
     if (app == null) return
     val hc = effectiveHomeCount(countVisible(appList))
     if (!appList.remove(app)) return

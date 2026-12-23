@@ -312,7 +312,7 @@ public class LauncherActivity extends Activity {
     // the loading-guard atomic booleans. Only the icon and app-list
     // executors remain here; their hot paths live inside this activity.
     private volatile ExecutorService          appExecutor;
-    private volatile LruCache<String, Bitmap> iconCache;
+    volatile LruCache<String, Bitmap> iconCache;
     /** In-memory cache of TV-style banner tiles for the home / drawer
      *  cells. Separate from {@link #iconCache} (which holds the small round
      *  chip icons): tiles are a different shape, size, and source. No disk
