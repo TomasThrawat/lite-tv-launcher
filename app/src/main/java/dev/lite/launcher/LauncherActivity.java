@@ -71,7 +71,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LauncherActivity extends Activity {
 
-    private static final int    ICON_DP        = 80;   // round chip/list icon cache size
+    static final int    ICON_DP        = 80;   // round chip/list icon cache size
     private static final int    RING_STROKE_DP = 3;
     // v1.5.0 TV-style 5:3 banner tiles, sized dynamically from the
     // screen width so exactly 6 fit per row on ANY TV (see computeTileDims()).
@@ -96,7 +96,7 @@ public class LauncherActivity extends Activity {
     // finer would be 59 wakeups per minute of pure waste.
     private static final String PREFS          = "bare_launcher";
     private static final String KEY_WP_URI     = "wp_uri";
-    private static final String KEY_SCROLL_IDX = "scroll_idx";
+    static final String KEY_SCROLL_IDX = "scroll_idx";
     private static final String KEY_APP_ORDER  = "app_order";
     /** v1.5.0: number of leading apps (in the visible / non-hidden order)
      *  that form the bottom "home favourites" row and, equivalently, the
@@ -195,7 +195,7 @@ public class LauncherActivity extends Activity {
     // The icon and app-list executors stay in the activity because their
     // hot-path consumers (CellView icon delivery, package broadcast
     // refresh) live here.
-    private final AtomicBoolean appsLoading     = new AtomicBoolean(false);
+    final AtomicBoolean appsLoading     = new AtomicBoolean(false);
 
     PackageManager      pm;
     /** Single shared {@link android.content.SharedPreferences} handle.
@@ -210,7 +210,7 @@ public class LauncherActivity extends Activity {
      *  noise but the field also makes the prefs dependency explicit
      *  at the activity level (every helper now reads {@code prefs}
      *  rather than re-resolving a string-keyed lookup). */
-    private android.content.SharedPreferences prefs;
+    android.content.SharedPreferences prefs;
 
     RecyclingShelfView shelf;
     /** v1.5.0 pull-down app drawer (vertical recycling grid). Lives directly
@@ -255,7 +255,7 @@ public class LauncherActivity extends Activity {
     // Single Handler on the main looper â was previously two (uiHandler +
     // clockHandler). The clock runnable is the only "named" callback; we
     // use clockTick as the token for removeCallbacks.
-    private final Handler uiHandler    = new Handler(Looper.getMainLooper());
+    final Handler uiHandler    = new Handler(Looper.getMainLooper());
     private       boolean clockRunning = false;
 
     // Clock formatter encapsulates all the per-tick allocation hygiene
@@ -307,11 +307,11 @@ public class LauncherActivity extends Activity {
     // null assignment so a worker thread doesn't dereference a stale
     // non-null reference after the activity has begun teardown. Same
     // reasoning as the existing {@link #destroyed} volatile.
-    private volatile ThreadPoolExecutor       iconExecutor;
+    volatile ThreadPoolExecutor       iconExecutor;
     // Wallpaper executor moved into {@link WallpaperController} along with
     // the loading-guard atomic booleans. Only the icon and app-list
     // executors remain here; their hot paths live inside this activity.
-    private volatile ExecutorService          appExecutor;
+    volatile ExecutorService          appExecutor;
     volatile LruCache<String, Bitmap> iconCache;
     /** In-memory cache of TV-style banner tiles for the home / drawer
      *  cells. Separate from {@link #iconCache} (which holds the small round
@@ -326,12 +326,12 @@ public class LauncherActivity extends Activity {
      *  on a background thread. Persists across cold starts so the
      *  shelf renders icons in the very first frame. See {@link
      *  IconDiskCache} javadoc for the full pipeline. */
-    private volatile IconDiskCache            iconDiskCache;
+    volatile IconDiskCache            iconDiskCache;
 
     // v1.5.0: widened from List<RecyclingShelfView.CellView> to List<IconTarget>
     // so the one icon pipeline feeds both the home-row cells and the app
     // drawer cells. See {@link IconTarget}.
-    private final ArrayMap<String, List<IconTarget>> iconInflight = new ArrayMap<>();
+    final ArrayMap<String, List<IconTarget>> iconInflight = new ArrayMap<>();
     /** In-flight banner-tile loads keyed by package. The home / drawer cells
      *  display TV-style banner tiles (see {@link #bannerCache}); this is
      *  the banner counterpart of {@link #iconInflight}. Delivers to the same
@@ -345,7 +345,7 @@ public class LauncherActivity extends Activity {
      *  String.equals per press). Single source of truth: the map is
      *  rebuilt atomically inside the same UI block that mutates
      *  {@link #appList}, so the two never diverge mid-frame. */
-    private final ArrayMap<String, AppInfo> appByPackage = new ArrayMap<>();
+    final ArrayMap<String, AppInfo> appByPackage = new ArrayMap<>();
 
     /** Reusable scratch list for the filtered "visible" view of
      *  {@link #appList} that {@link #applyShelfApps} hands to the
@@ -363,7 +363,7 @@ public class LauncherActivity extends Activity {
     /** Packages flagged by {@link #packageReceiver} as REPLACED / CHANGED
      *  whose icons must be re-decoded on the next reconcile. Cleared after
      *  the reconcile consumes it. UI-thread only â no synchronisation. */
-    private final ArraySet<String> pendingIconInvalidations = new ArraySet<>();
+    final ArraySet<String> pendingIconInvalidations = new ArraySet<>();
     /** True between {@link #onPause} and {@link #onResume}. Read by the
      *  package broadcast receiver to decide whether to schedule a
      *  background {@link #loadApps} reconcile or just set
@@ -454,7 +454,7 @@ public class LauncherActivity extends Activity {
           float    cachedIcyOffset  = 0f;
     /** Runnable that performs the deferred package-broadcast reconcile.
      *
-     *  <p>Pre-1.4.3 was a bare {@code this::loadApps} method-reference.
+     *  <p>Pre-1.4.3 was a bare {@code () -> AppLoading.loadApps(this)} method-reference.
      *  v1.4.3 broadens the body to clear {@link #pkgChangedWhilePaused}
      *  before delegating, so a successful in-foreground reconcile
      *  doesn't leave the flag at {@code true} for the NEXT
@@ -474,9 +474,9 @@ public class LauncherActivity extends Activity {
      *  <p>Held as a single instance so callers can {@code postDelayed}
      *  / {@code removeCallbacks} the same Runnable across multiple
      *  paths without each re-allocating a method-reference. */
-    private final Runnable pkgReloadRunnable = () -> {
+    final Runnable pkgReloadRunnable = () -> {
         pkgChangedWhilePaused = false;
-        loadApps();
+        AppLoading.loadApps(this);
     };
 
     FrameLayout        menuOverlay   = null;
@@ -584,7 +584,7 @@ public class LauncherActivity extends Activity {
 
     // ââ Hide-manager state âââââââââââââââââââââââââââââââââââââââââââââââ
     // Set of packages the user has hidden from the home shelf. Read on
-    // every loadApps() to filter the shelf list; written on every toggle
+    // every AppLoading.loadApps(this) to filter the shelf list; written on every toggle
     // inside the hide-manager mode. Iteration order doesn't matter â we
     // never list this set directly; we only do contains() checks.
     final ArraySet<String>      hiddenApps        = new ArraySet<>();
@@ -877,7 +877,7 @@ public class LauncherActivity extends Activity {
         }
     };
 
-    private void applyStoredOrder(List<AppInfo> apps) {
+    void applyStoredOrder(List<AppInfo> apps) {
         String raw = prefs.getString(KEY_APP_ORDER, null);
         Map<String, Integer> rank = AppOrder.parse(raw);
         if (rank.isEmpty()) return;
@@ -1253,7 +1253,7 @@ public class LauncherActivity extends Activity {
         // the hidden set (focusHint is the app's index on its surface: a shelf
         // index is always a home slot; a drawer index is a home slot when it's
         // below the home boundary).
-        int oldHc = effectiveHomeCount(countVisible(appList));
+        int oldHc = effectiveHomeCount(AppLoading.countVisible(this, appList));
         boolean wasHome = focusHint >= 0 && focusHint < oldHc;
         if (!hiddenApps.add(app.packageName)) return;   // already hidden â no-op
         saveHiddenApps();
@@ -1279,7 +1279,7 @@ public class LauncherActivity extends Activity {
             final int hint = focusHint;
             fd.post(() -> {
                 if (fd.getVisibility() != View.VISIBLE) return;
-                int n = countVisible(appList);
+                int n = AppLoading.countVisible(this, appList);
                 if (n > 0) fd.requestFocusOnIndex(Math.max(0, Math.min(hint, n - 1)), true);
             });
         } else {
@@ -1340,7 +1340,7 @@ public class LauncherActivity extends Activity {
         setContentView(buildLayout());
         hideSystemUI();
         loadWallpaper();
-        loadApps();
+        AppLoading.loadApps(this);
         registerPkgReceiver();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Predictive-back routes BACK gestures here INSTEAD of through
@@ -1397,7 +1397,7 @@ public class LauncherActivity extends Activity {
     /** Pending saved scroll index â applied as soon as appList is populated.
      *  Kept as field so the cold-start path (where appList is empty in onResume)
      *  doesn't silently drop the user's last-focused position. */
-    private int pendingScrollIdx = -1;
+    int pendingScrollIdx = -1;
 
     @Override
     protected void onResume() {
@@ -1417,7 +1417,7 @@ public class LauncherActivity extends Activity {
         // per process) roll to a new image in "each restart" mode. Both are
         // no-ops when slideshow is off / no folder is set. Done after the
         // instant snapshot has already painted, so cold start stays instant.
-        if (pkgChangedWhilePaused) { pkgChangedWhilePaused = false; loadApps(); }
+        if (pkgChangedWhilePaused) { pkgChangedWhilePaused = false; AppLoading.loadApps(this); }
         // v1.5.x: finish the drawer teardown deferred from onPause (see
         // drawerWasOpenAtPause). Done here, not in onPause, so the app-launch
         // transition animates from the drawer instead of a flashed home
@@ -1447,7 +1447,7 @@ public class LauncherActivity extends Activity {
                 final int hint = pendingDrawerFocusIdx;
                 fd.post(() -> {
                     if (fd.getVisibility() != View.VISIBLE) return;
-                    int n = countVisible(appList);
+                    int n = AppLoading.countVisible(this, appList);
                     if (n > 0) fd.requestFocusOnIndex(Math.max(0, Math.min(hint, n - 1)), true);
                 });
             } else {
@@ -1629,7 +1629,7 @@ public class LauncherActivity extends Activity {
         // and {@link #loadApps()} short-circuits on {@code destroyed}, so
         // this is hygiene rather than a hard correctness fix â but a
         // strayed runnable holds an implicit reference to the activity
-        // (it's a method-reference: this::loadApps) until the looper
+        // (it's a method-reference: () -> AppLoading.loadApps(this)) until the looper
         // drains it, which on a slow ROM can be several hundred ms after
         // the user navigates away.
         RecyclingShelfView sd = shelf;
@@ -1687,10 +1687,10 @@ public class LauncherActivity extends Activity {
             appList.clear();
             // Mirror appList's clear so findAppByPackage doesn't return a
             // stale AppInfo whose backing identity the user just trimmed.
-            // The next loadApps() (1 s post) repopulates both atomically.
+            // The next AppLoading.loadApps(this) (1 s post) repopulates both atomically.
             appByPackage.clear();
             // Reuse the cached {@link #pkgReloadRunnable} instead of a
-            // fresh {@code this::loadApps} method-reference. Same effect
+            // fresh {@code () -> AppLoading.loadApps(this)} method-reference. Same effect
             // (clears the changed-while-paused flag and runs loadApps),
             // saves one Runnable allocation, and lets a future
             // {@code uiHandler.removeCallbacks(pkgReloadRunnable)} call
@@ -2118,525 +2118,11 @@ public class LauncherActivity extends Activity {
 
 
 
-    private void loadApps() {
-        if (!appsLoading.compareAndSet(false, true)) return;
-        // A5 fix: bail before any work if the activity was already torn
-        // down. A package broadcast can post pkgReloadRunnable to the
-        // shelf's looper just before {@link #onDestroy} nulls the shelf,
-        // and the looper drains the runnable after the activity has
-        // gone {@code destroyed = true}. Without this guard, the cache
-        // pre-paint block below would still run, populate appList from
-        // disk on a dead activity, and submit a doomed task to the
-        // already-shut-down appExecutor.
-        if (destroyed) { appsLoading.set(false); return; }
-        // Cold-start instant paint: if appList is empty (we have not loaded
-        // yet), try the on-disk AppListCache synchronously. The shelf
-        // renders the cached entries in the very first frame while the
-        // PM scan continues in the background. When the scan completes,
-        // the reconcile block below either no-ops (cache matched fresh
-        // result) or replaces appList and re-renders. The cached
-        // {@link AppInfo} entries carry a null {@code ri}; the icon-load
-        // path falls back to {@code PackageManager.getActivityIcon(component)}
-        // for those, so cells still get icons via the IconDiskCache hits
-        // (and via direct PM calls for cold caches). Only runs at most
-        // once per process â subsequent loadApps() invocations have a
-        // populated appList from prior reconciles.
-        if (appList.isEmpty()) {
-            boolean ok = AppListCache.readFile(this, (pkg, lbl, cls) -> {
-                AppInfo a = AppListCache.toAppInfo(pkg, lbl, cls);
-                appList.add(a);
-                appByPackage.put(pkg, a);
-            });
-            if (ok && !appList.isEmpty()) {
-                RecyclingShelfView s = shelf;
-                if (s != null) {
-                    // Pre-seed so setApps posts the saved index, not 0.
-                    // loadApps runs synchronously in onCreate, before onResume reads
-                    // prefs, so focusedIndex is still 0 here. Without this seed,
-                    // setApps queues requestFocusOnIndex(0) which drains before the
-                    // focusRestoreListener fires â visible flash to first app on reboot.
-                    s.focusedIndex = prefs.getInt(KEY_SCROLL_IDX, 0);
-                    applyShelfApps(s, false);
-                }
-            } else {
-                // Either no cache or it failed to parse. Drop any partial
-                // state defensively (parse() is "all-or-nothing" so this
-                // is hygiene rather than correctness).
-                if (!appList.isEmpty()) { appList.clear(); appByPackage.clear(); }
-            }
-        }
-        try {
-            appExecutor.execute(() -> {
-                List<AppInfo> fresh;
-                try {
-                    fresh = queryApps();
-                    applyStoredOrder(fresh);
-                } catch (Throwable t) {
-                    // Belt-and-braces: PackageManager binder errors, dead
-                    // ResolveInfo, or any other unexpected exception inside
-                    // queryApps / applyStoredOrder must NOT strand the
-                    // appsLoading flag. If we ever leak `true` to the flag
-                    // then every subsequent loadApps() call (including the
-                    // one fired by a package-add broadcast) becomes a silent
-                    // no-op for the lifetime of the activity. Reset the
-                    // flag and bail; logcat surfaces the trace via the
-                    // CrashLogger sink installed in onCreate.
-                    appsLoading.set(false);
-                    return;
-                }
-                if (destroyed) { appsLoading.set(false); return; }
-                final List<AppInfo> freshFinal = fresh;
-                runOnUiThread(() -> {
-                    // Wrap the whole UI body in try/finally so a faulting
-                    // helper (pruneHiddenApps prefs write, applyShelfApps,
-                    // requestFocusOnIndex) cannot strand the appsLoading
-                    // flag at `true`. Belt-and-braces companion to the
-                    // background-side guard above: if either path fails,
-                    // the flag converges back to false and the next
-                    // package-broadcast triggers a fresh refresh instead
-                    // of becoming a silent no-op for the activity's
-                    // lifetime.
-                    try {
-                        if (destroyed) return;
-                        // Build the "fresh package set" exactly ONCE per
-                        // reconcile and share it across the icon-cache
-                        // invalidation, pruneHiddenApps, and pruneKeyMap
-                        // paths below. The earlier draft built a separate
-                        // ArraySet inside each helper from the same
-                        // freshFinal data â three N-element passes plus
-                        // three small set allocations on every package
-                        // broadcast. Sharing one set drops the per-
-                        // reconcile cost to a single pass + one
-                        // allocation, with zero behavioural change
-                        // (each helper's containsKey check was the only
-                        // thing it ever did with its locally-built set).
-                        ArraySet<String> freshPkgs = new ArraySet<>(freshFinal.size());
-                        for (int i = 0, n = freshFinal.size(); i < n; i++) {
-                            freshPkgs.add(freshFinal.get(i).packageName);
-                        }
-                        LruCache<String, Bitmap> cache = iconCache;
-                        if (cache != null) {
-                            for (AppInfo old : appList)
-                                if (!freshPkgs.contains(old.packageName)) cache.remove(old.packageName);
-                        }
-                        // GC stale hidden-set entries before any other consumer
-                        // sees the new appList â keeps the saved set in sync
-                        // with the actually-installed packages without a
-                        // separate scheduling step.
-                        pruneHiddenApps(freshPkgs);
-                        // Mirror prune for the remote-key shortcut
-                        // map so an uninstalled-app binding is dropped
-                        // automatically (the keymap settings slot row
-                        // shows "Not assigned" instead of a stale raw
-                        // package name). The dispatchKeyEvent fallback
-                        // still handles the rare race where this
-                        // reconcile hasn't run yet by the time the user
-                        // presses the dead-binding key.
-                        pruneKeyMap(freshPkgs);
-                        boolean changed = freshFinal.size() != appList.size();
-                        if (!changed) {
-                            for (int i = 0; i < freshFinal.size(); i++) {
-                                if (!freshFinal.get(i).packageName.equals(appList.get(i).packageName)) {
-                                    changed = true; break;
-                                }
-                            }
-                        }
-                        if (changed) {
-                            // Fresh appList fully replaces the old one; the
-                            // re-render decodes every visible icon, so any
-                            // pending per-package invalidations are subsumed.
-                            pendingIconInvalidations.clear();
-                            appList.clear(); appList.addAll(freshFinal);
-                            // Rebuild the package â AppInfo index alongside
-                            // the master list so every consumer that asks
-                            // findAppByPackage(pkg) sees a consistent view.
-                            // Done inside the same UI body that mutates
-                            // appList so the two structures cannot diverge
-                            // mid-frame.
-                            appByPackage.clear();
-                            for (int i = 0, n = freshFinal.size(); i < n; i++) {
-                                AppInfo a = freshFinal.get(i);
-                                appByPackage.put(a.packageName, a);
-                            }
-                            // Cancel-safe home-row shrink: if an app uninstalled
-                            // from the drawer was a home favourite AND is now
-                            // actually gone, drop the home count by one so the
-                            // home row loses that slot instead of pulling the
-                            // first drawer app up. Done BEFORE applyShelfApps so
-                            // the rebuild uses the new count.
-                            if (pendingUninstallPkg != null && !freshPkgs.contains(pendingUninstallPkg)) {
-                                if (pendingUninstallWasHome && homeCount > 1) {
-                                    homeCount--; saveHomeCount();
-                                }
-                                pendingUninstallPkg = null;
-                            }
-                            RecyclingShelfView s = shelf;
-                            if (s != null) {
-                                // A6 fix: the saved scroll index is a
-                                // {@code displayed}-list index (the shelf
-                                // saves {@code s.focusedIndex} in
-                                // {@link #onPause}). Clamp against the
-                                // count of visible (non-hidden) apps in
-                                // freshFinal, NOT against the master
-                                // freshFinal.size(). Without this clamp,
-                                // an index pointing past the filtered
-                                // tail used to slip through here and
-                                // {@code setApps} clamped it again to
-                                // {@code displayed.size() - 1} â landing
-                                // the user on the last visible cell
-                                // instead of the closest valid one.
-                                if (pendingScrollIdx >= 0 && !freshFinal.isEmpty()) {
-                                    int visibleCount = countVisible(freshFinal);
-                                    int hc = effectiveHomeCount(visibleCount);
-                                    if (hc > 0) {
-                                        s.focusedIndex = Math.min(pendingScrollIdx, hc - 1);
-                                    }
-                                    pendingScrollIdx = -1;
-                                } else if (!freshFinal.isEmpty()) {
-                                    int visibleCount = countVisible(freshFinal);
-                                    int hc = effectiveHomeCount(visibleCount);
-                                    if (hc > 0) s.focusedIndex = Math.min(s.focusedIndex, hc - 1);
-                                }
-                                applyShelfApps(s);
-                            }
-                            // Task: after an uninstall from the open drawer, put
-                            // the selector back on the slot the removed app left
-                            // (the app that slid into it), not the last cell.
-                            // Posted after applyShelfApps' setApps focus post, so
-                            // this one wins. Mirrors the Hide path's in-place
-                            // refocus.
-                            if (pendingDrawerRefocus >= 0) {
-                                final int h = pendingDrawerRefocus;
-                                pendingDrawerRefocus = -1;
-                                final AppDrawer dd = drawer;
-                                if (dd != null && dd.getVisibility() == View.VISIBLE) {
-                                    dd.post(() -> {
-                                        if (dd.getVisibility() != View.VISIBLE) return;
-                                        int n = countVisible(appList);
-                                        if (n > 0) dd.requestFocusOnIndex(
-                                                Math.max(0, Math.min(h, n - 1)), true);
-                                    });
-                                }
-                            }
-                            // A2 fix: when a package broadcast fires
-                            // while the user is INSIDE the keymap card's
-                            // PICKER or HIDE chip strip, the strip's
-                            // identities just changed under their hands.
-                            // The package receiver invalidated the
-                            // {@code *BuiltSize} caches so the NEXT open
-                            // would rebuild â but the user is currently
-                            // looking at stale chips. Force a rebuild
-                            // here so OK on chip {@code i} hits the right
-                            // package.
-                            rebuildOpenChipStripsAfterReconcile();
-                            // Persist the reconciled list to the on-disk
-                            // AppListCache so the next cold start can
-                            // render the shelf instantly. Snapshotted on a
-                            // background thread so the UI body returns
-                            // immediately. Best-effort: a write failure
-                            // (FS full, IOException) just means the next
-                            // cold start does a normal PM scan, no other
-                            // consequence. Application context captured so
-                            // the runnable does not pin the activity past
-                            // its lifecycle.
-                            final ArrayList<AppInfo> snapshot =
-                                    new ArrayList<>(freshFinal);
-                            final Context appCtx = getApplicationContext();
-                            try {
-                                appExecutor.execute(() ->
-                                        AppListCache.writeFileFromAppInfo(appCtx, snapshot));
-                            } catch (java.util.concurrent.RejectedExecutionException ignored) {
-                                // Executor saturated by a rapid burst of
-                                // package broadcasts. The cache stays at
-                                // its previous-known-good content; the
-                                // next loadApps reconcile will retry.
-                            }
-                        } else {
-                            // A8 fix: appList content matches but the
-                            // entries reconstructed from {@link AppListCache}
-                            // carry {@code ri == null} (ResolveInfo is not
-                            // serialisable). The fresh batch from
-                            // queryApps does carry a real ResolveInfo on
-                            // every entry. Graft those onto the existing
-                            // AppInfo instances so subsequent icon loads
-                            // use the faster {@code ri.loadIcon(pm)} path
-                            // instead of {@code pm.getActivityIcon}. Same
-                            // observable result, just ~5-15 ms cheaper
-                            // per icon, repeatable across the activity's
-                            // entire lifetime once warmed.
-                            //
-                            // Same-index pairing is safe because the
-                            // {@code !changed} branch already verified
-                            // every {@code freshFinal[i].packageName ==
-                            // appList[i].packageName}. The graft is a
-                            // single volatile write per upgraded entry â
-                            // see {@link AppInfo#ri} for the visibility
-                            // rationale.
-                            for (int i = 0, n = appList.size(); i < n; i++) {
-                                AppInfo old = appList.get(i);
-                                AppInfo upgrade = freshFinal.get(i);
-                                // Always adopt the fresh ResolveInfo. After
-                                // ACTION_PACKAGE_REPLACED the old AppInfo holds
-                                // a STALE non-null ResolveInfo pointing at the
-                                // pre-update APK's resources; ri.loadIcon on it
-                                // resolves to the generic / stock icon on most
-                                // ROMs. Unconditional refresh hands the icon
-                                // pipeline the new package's ResolveInfo.
-                                if (upgrade != null && upgrade.ri != null) {
-                                    old.ri = upgrade.ri;
-                                }
-                                // Re-warm ONLY packages the receiver flagged as
-                                // replaced / changed â not every app on every
-                                // reconcile (queryApps returns fresh ResolveInfo
-                                // instances each scan, so an identity check would
-                                // re-warm everything). Drops the stale in-memory
-                                // bitmap and queues a fresh decode that re-writes
-                                // the disk cache from the new ResolveInfo.
-                                if (pendingIconInvalidations.contains(old.packageName)) {
-                                    LruCache<String, Bitmap> c2 = iconCache;
-                                    if (c2 != null) c2.remove(old.packageName);
-                                    iconInflight.remove(old.packageName);
-                                    preWarmIcon(old);
-                                    // v1.5.x: the home / drawer cells display
-                                    // BANNER tiles, not the round chip icon â so
-                                    // a package replace must ALSO drop the cached
-                                    // banner (which could have been re-decoded
-                                    // from the STALE ResolveInfo in the window
-                                    // between the broadcast and this reconcile)
-                                    // and force any on-screen cell to re-decode
-                                    // from the now-fresh ri. Without this the
-                                    // updated app kept its old banner â and a
-                                    // banner generated from a stale ri's icon
-                                    // resource id is exactly how the historical
-                                    // "icon falls back to the stock Android icon
-                                    // after an update" bug surfaced. The fresh
-                                    // ri was grafted onto `old` just above, so
-                                    // loadBannerAsync now resolves the new art.
-                                    LruCache<String, Bitmap> bc = bannerCache;
-                                    if (bc != null) bc.remove(old.packageName);
-                                    bannerInflight.remove(old.packageName);
-                                    RecyclingShelfView sb = shelf;
-                                    if (sb != null) sb.refreshBanner(old.packageName);
-                                    AppDrawer db = drawer;
-                                    if (db != null) db.refreshBanner(old.packageName);
-                                }
-                            }
-                            pendingIconInvalidations.clear();
-                            if (pendingScrollIdx >= 0) {
-                                // App list unchanged but a pending index is waiting â
-                                // honour it. setApps wasn't called, so manually request focus.
-                                // Clamp against the shelf's currently-rendered size (not
-                                // appList.size()) â when hide-apps is filtering, the saved
-                                // index could exceed the visible list and requestFocusOnIndex
-                                // would otherwise interpret it as an out-of-bounds wrap.
-                                RecyclingShelfView s = shelf;
-                                if (s != null && !appList.isEmpty()) {
-                                    s.requestFocusOnIndex(Math.min(pendingScrollIdx, s.lastIndex()));
-                                }
-                                pendingScrollIdx = -1;
-                            }
-                        }
-                    } finally {
-                        appsLoading.set(false);
-                    }
-                });
-            });
-        } catch (java.util.concurrent.RejectedExecutionException e) {
-            // A4 fix: the executor refused this task â most likely because
-            // a package broadcast already had one queued in the bounded
-            // ArrayBlockingQueue(1) when {@link #onCreate}'s synchronous
-            // call landed. Pre-1.4.x just dropped the request and never
-            // reconciled, leaving the cache pre-paint's null-{@code ri}
-            // AppInfos in place for the rest of the session â every icon
-            // load took the slower PM-binder fallback. Schedule a retry
-            // 400 ms out (matches the package-broadcast debounce) so the
-            // executor has time to drain its existing task before we
-            // re-submit. Bounded by the {@code appsLoading} compareAndSet
-            // gate at the top of {@link #loadApps} so retries can't
-            // pile up.
-            appsLoading.set(false);
-            // Reuse the cached {@link #pkgReloadRunnable}. Same effect
-            // as a fresh {@code this::loadApps} method-reference, plus
-            // matches the {@code postDelayed} pattern used by the
-            // package-broadcast and trim-memory paths so all three
-            // deferred reloads share one cancellable Runnable.
-            uiHandler.postDelayed(pkgReloadRunnable, 400);
-        }
-    }
 
-    /** Count of apps in {@code list} that survive the hidden-apps
-     *  filter. Equivalent to the size of the list
-     *  {@link #applyShelfApps} ultimately hands to
-     *  {@code RecyclingShelfView.setApps}. Pure scan, no allocation,
-     *  used by the reconcile to clamp {@code pendingScrollIdx} against
-     *  the displayed-list size before passing it to setApps (which
-     *  would otherwise clamp again to the same bound â but only after
-     *  silently throwing away the user's saved position). */
-    int countVisible(List<AppInfo> list) {
-        if (list == null || list.isEmpty()) return 0;
-        if (hiddenApps.isEmpty()) return list.size();
-        int n = 0;
-        for (int i = 0, m = list.size(); i < m; i++) {
-            if (!hiddenApps.contains(list.get(i).packageName)) n++;
-        }
-        return n;
-    }
 
-    /** Rebuild the keymap card's PICKER / HIDE chip strips RIGHT NOW
-     *  if the user is currently inside one of them. Called from the
-     *  reconcile path so a package broadcast that lands while the
-     *  overlay is open can never leave the strip's chips and the
-     *  in-memory {@code appList} disagreeing about which chip
-     *  represents which package.
-     *
-     *  <p>The {@code keymapPickerBuiltSize} / {@code keymapHideBuiltSize}
-     *  caches are invalidated in the {@link #packageReceiver} so the
-     *  NEXT enter*() rebuilds; this forces an IMMEDIATE rebuild for
-     *  the case where the user is already inside. After the rebuild,
-     *  the {@code *BuiltSize} caches are updated to match so the next
-     *  enter*() short-circuits via the existing
-     *  refresh{Picker,Hide}ChipIcons fast-path.
-     *
-     *  <p>Selection is clamped to the new strip length â a chip that
-     *  previously sat past the new tail (because a package was
-     *  uninstalled) lands on the last surviving chip instead of an
-     *  out-of-range slot. */
-    private void rebuildOpenChipStripsAfterReconcile() {
-        FrameLayout ko = keymapOverlay;
-        if (ko == null || ko.getVisibility() != View.VISIBLE) return;
-        if (keymapMode == KEYMAP_MODE_PICKER) {
-            KeymapOverlay.rebuildPickerChips(this);
-            keymapPickerBuiltSize = appList.size();
-            keymapPickerLastIdx   = -1;
-            android.widget.LinearLayout ps = keymapPickerStrip;
-            if (ps != null) {
-                int max = Math.max(0, ps.getChildCount() - 1);
-                if (keymapPickerIdx > max) keymapPickerIdx = max;
-                if (keymapPickerIdx < 0)   keymapPickerIdx = 0;
-            }
-            KeymapOverlay.refreshKeymapPicker(this);
-        } else if (keymapMode == KEYMAP_MODE_HIDE) {
-            KeymapOverlay.buildHideChips(this);
-            keymapHideLastIdx   = -1;
-            int n = hideListApps.size();
-            keymapHideIdx = n > 0 ? Math.min(Math.max(0, keymapHideIdx), n - 1) : -1;
-            KeymapOverlay.refreshHideStrip(this);
-        }
-        // SLOTS mode: the keymap card already calls refreshKeymapRows
-        // on every UP/DOWN press, and the stale-binding fallback in
-        // dispatchKeyEvent's "Mapped to an uninstalled package" path
-        // covers the rare press during a reconcile. No extra work
-        // needed here.
-    }
 
-    private List<AppInfo> queryApps() {
-        String self = getPackageName();
-        ArraySet<String> seen = new ArraySet<>();
-        List<AppInfo> out = new ArrayList<>();
-        // Query order matters because addApps dedupes by packageName: the
-        // FIRST resolved component for a given package wins, every later
-        // component for that same package is skipped. So on a TV we ask
-        // CATEGORY_LEANBACK_LAUNCHER first (the TV-tuned activity is the
-        // right target); on a phone / tablet we ask CATEGORY_LAUNCHER
-        // first (the phone-tuned activity is the right target). Either
-        // way the *other* category is queried right after, which picks
-        // up apps that only declare one or the other â phone-only apps
-        // on TV, TV-only apps on phone, system apps with either filter
-        // shape, and sideloaded APKs of any flavour. Net effect: every
-        // installed launchable app surfaces exactly once.
-        boolean tv = isTelevision();
-        Intent leanback = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-        Intent regular  = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        Intent first  = tv ? leanback : regular;
-        Intent second = tv ? regular  : leanback;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            PackageManager.ResolveInfoFlags f = PackageManager.ResolveInfoFlags.of(0);
-            addApps(pm.queryIntentActivities(first,  f), self, seen, out);
-            addApps(pm.queryIntentActivities(second, f), self, seen, out);
-        } else {
-            //noinspection deprecation
-            addApps(pm.queryIntentActivities(first,  0), self, seen, out);
-            //noinspection deprecation
-            addApps(pm.queryIntentActivities(second, 0), self, seen, out);
-        }
-        // Append hardware TV inputs (HDMI / AV / component â¦) as app-like
-        // entries so they sort, place, move, hide, and bind exactly like
-        // apps. Empty on devices without TIF inputs â a clean no-op. Done
-        // here (on the app executor) so the one binder query never touches
-        // the UI thread. See {@link TvInputs}.
-        out.addAll(TvInputs.enumerate(this));
-        Collections.sort(out, (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.label, b.label));
-        return out;
-    }
 
-    /** True when the device is running in Android-TV / leanback UI mode.
-     *  Used to decide which launcher category to query first in
-     *  {@link #queryApps()} so dual-target apps (those declaring BOTH a
-     *  phone CATEGORY_LAUNCHER activity and a TV CATEGORY_LEANBACK_LAUNCHER
-     *  activity) surface the activity tuned for the current device. */
-    private boolean isTelevision() {
-        int uiMode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK;
-        return uiMode == Configuration.UI_MODE_TYPE_TELEVISION;
-    }
 
-    private void addApps(List<ResolveInfo> list, String self, ArraySet<String> seen, List<AppInfo> out) {
-        // PackageManager.queryIntentActivities is documented non-null but
-        // several real-world ROMs (Amazon Fire TV in particular) return
-        // null after a system process restart or a SELinux denial. Without
-        // this guard the for-each below NPEs, which would propagate up
-        // through queryApps and bubble into loadApps' executor body.
-        if (list == null) return;
-        for (ResolveInfo ri : list) {
-            ActivityInfo ai = ri.activityInfo;
-            // Defensive nulls. ai itself is null on a malformed ResolveInfo
-            // (Fire TV has been observed returning these post-system-restart);
-            // ai.packageName is null on stripped-down ROMs that ship
-            // ActivityInfo objects whose <application> manifest entry is
-            // broken. ai.name is, by contract, the activity's class name â
-            // also defensively guarded because {@code new ComponentName(pkg,
-            // null)} throws an NPE in the ComponentName constructor, which
-            // would bubble up and abort the entire queryApps batch via the
-            // outer Throwable handler in loadApps. Skip silently â equality
-            // / hash operations downstream would NPE and propagate up,
-            // bouncing into loadApps' catch (Throwable) and resetting
-            // appsLoading=false; the user-visible effect would be a blank
-            // shelf until the next package broadcast retried.
-            if (ai == null || ai.packageName == null || ai.name == null) continue;
-            if (ai.packageName.equals(self)) continue;
-            // Dedupe by PACKAGE NAME â not "package/activity". A single
-            // app that declares BOTH a CATEGORY_LAUNCHER (phone) and a
-            // CATEGORY_LEANBACK_LAUNCHER (TV) activity exposes two
-            // ResolveInfo entries with the SAME package but DIFFERENT
-            // activity names; the old "pkg/activity" key let both pass
-            // and the package showed up twice on the shelf. Package-only
-            // dedupe collapses them to a single entry â the one that came
-            // back from whichever category we queried first (see the
-            // TV-vs-phone ordering in queryApps above). The activity
-            // selected here drives launchApp() too, so the right UI
-            // (TV-tuned vs phone-tuned) opens on the right device.
-            if (!seen.add(ai.packageName)) continue;
-            // ri.loadLabel() returns null on stripped-down Fire-TV ROMs that
-            // ship apps without a recoverable user-visible label (typically
-            // OEM packages with broken AndroidManifest <application> labels).
-            // It can also THROW (Resources$NotFoundException, SecurityException,
-            // RuntimeException) on the same class of ROMs when the label
-            // string-resource id resolves to a missing or cross-user
-            // resource. Without the catch, one bad app aborts the whole
-            // queryApps batch via the outer Throwable handler in loadApps â
-            // visible to the user as a blank shelf until the next package
-            // broadcast retries. Treat throw and null identically: fall back
-            // to the package name and surface the app as a labelled cell.
-            CharSequence rawLabel;
-            try {
-                rawLabel = ri.loadLabel(pm);
-            } catch (Throwable t) {
-                rawLabel = null;
-            }
-            String label = rawLabel != null ? rawLabel.toString() : ai.packageName;
-            out.add(new AppInfo(ai.packageName, label,
-                    new ComponentName(ai.packageName, ai.name), ri));
-        }
-    }
 
     private void launchApp(AppInfo app) { launchApp(app, null); }
 
@@ -2819,7 +2305,7 @@ public class LauncherActivity extends Activity {
      *  every reconcile â see the v1.4.x reconcile body comment) are
      *  collapsed to a single shared instance.
      */
-    private void pruneKeyMap(ArraySet<String> installedPkgs) {
+    void pruneKeyMap(ArraySet<String> installedPkgs) {
         if (keyMap.size() == 0) return;
         if (installedPkgs == null) return;
         boolean changed = false;
@@ -2833,7 +2319,7 @@ public class LauncherActivity extends Activity {
         if (changed) saveKeyMap();
     }
 
-    private void pruneHiddenApps(ArraySet<String> installedPkgs) {
+    void pruneHiddenApps(ArraySet<String> installedPkgs) {
         if (hiddenApps.isEmpty()) return;
         if (installedPkgs == null) return;
         boolean changed = false;
@@ -2918,7 +2404,7 @@ public class LauncherActivity extends Activity {
      *  hit, so repeat opens are O(N) cheap containsKey checks. */
     void preWarmChipIcons() {
         for (int i = 0, n = appList.size(); i < n; i++) {
-            preWarmIcon(appList.get(i));
+            IconLoading.preWarmIcon(this, appList.get(i));
         }
     }
 
@@ -3108,194 +2594,8 @@ public class LauncherActivity extends Activity {
 
 
 
-    void preWarmIcon(AppInfo app) {
-        String key = app.packageName;
-        if (iconCache.get(key) != null || iconInflight.containsKey(key)) return;
-        // Register an empty waiter list â visible cells self-register via loadIconAsync/bind().
-        // The redundant attached-cell scan was removed: it caused double setIconBitmap delivery
-        // when a cell was already in the waiters list AND matched the attached scan.
-        List<IconTarget> waiters = new ArrayList<>(2);
-        iconInflight.put(key, waiters);
-        try {
-            iconExecutor.execute(() -> {
-                if (destroyed) return;
-                Bitmap bmp = null;
-                try {
-                    // Disk-first, then PM. See {@link #loadIconBlocking}
-                    // for the full pipeline. This consolidated helper
-                    // replaced the v1.4.0 initial draft's separate
-                    // {@code resolveIconDrawable + IconRenderer.process +
-                    // writeAsync} sequence so the same disk-fast-path
-                    // runs for every executor-thread icon load
-                    // (preWarmIcon and
-                    // loadIconAsync alike).
-                    bmp = loadIconBlocking(app);
-                    if (bmp != null) iconCache.put(key, bmp);
-                } catch (OutOfMemoryError | RuntimeException ignored) {}
-                if (destroyed) return;
-                final Bitmap fb = bmp;
-                runOnUiThread(() -> {
-                    if (destroyed) return;
-                    List<IconTarget> pending = iconInflight.remove(key);
-                    if (pending != null && fb != null) {
-                        for (int i = 0, n = pending.size(); i < n; i++) {
-                            IconTarget cell = pending.get(i);
-                            // Guard: only deliver to a cell that is still attached
-                            // and bound to this package. A cell that's been recycled
-                            // back to the pool has visibility GONE and a null
-                            // boundApp â delivering would invalidate a hidden view
-                            // for nothing.
-                            if (cell.iconTargetVisible() && key.equals(cell.iconTargetPackage()))
-                                cell.setIconBitmap(fb);
-                        }
-                    }
-                    // Live-update any open chip strips / slot rows showing
-                    // this package â the bitmap may have been requested
-                    // for the shelf but the user is currently inside the
-                    // hide manager / keymap picker. Runs even when the
-                    // shelf-delivery path short-circuited above (pending
-                    // null after onTrimMemory clear) so the chip strip
-                    // still picks up the new cache entry.
-                    if (fb != null) KeymapOverlay.onIconLoaded(this, key, fb);
-                });
-            });
-        } catch (java.util.concurrent.RejectedExecutionException e) { iconInflight.remove(key); }
-    }
 
-    /**
-     * Background-thread icon loader: try the on-disk cache first, then
-     * fall through to the PackageManager + IconRenderer pipeline.
-     *
-     * <p>This is the consolidated path for both {@link #preWarmIcon} and
-     * {@link #loadIconAsync}. It runs on the {@code iconExecutor} (NEVER
-     * on the UI thread â disk I/O and PM binder calls combined can run
-     * 30-50 ms each, which would skip multiple frames if invoked from
-     * {@code cell.bind} or similar).
-     *
-     * <p>Sequence:
-     * <ol>
-     *   <li>{@link IconDiskCache#tryRead} â synchronous WEBP decode of
-     *       the cached file. ~2-5 ms on hit, 0 ms on miss.</li>
-     *   <li>If miss: {@link #resolveIconDrawable} (PM binder +
-     *       drawable resolve) â {@link IconRenderer#process}
-     *       (AdaptiveIcon compositing / circle clip / plate
-     *       detection). ~30-50 ms.</li>
-     *   <li>On a fresh PM-resolved bitmap, mirror to disk via
-     *       {@link IconDiskCache#writeAsync} so the next cold start
-     *       hits the disk fast-path.</li>
-     * </ol>
-     *
-     * <p>Returns {@code null} on any failure â callers handle the null
-     * (cell stays at placeholder until a future load succeeds).
-     */
-    private Bitmap loadIconBlocking(AppInfo app) {
-        if (app == null) return null;
-        IconDiskCache dc = iconDiskCache;
-        // Snapshot the current target pixel size up front. {@link #density}
-        // is volatile so the read is coherent on every CPU; capturing
-        // once also guarantees the disk-read, the IconRenderer.process
-        // output dimensions, AND the disk-write key all agree even if
-        // density changes mid-call (HDMI swap, multi-window resize) â
-        // without the snapshot, an internal {@code dp(ICON_DP)}
-        // re-read could produce a B-sized bitmap that we then store
-        // under an A-keyed filename, causing a future read at A to
-        // return a wrong-sized bitmap. We call
-        // {@link IconRenderer#process} directly with the captured size
-        // so every leg of this method shares one resolution.
-        final int iconPx = dp(ICON_DP);
-        if (dc != null) {
-            Bitmap fromDisk = dc.tryRead(app.packageName, iconPx);
-            if (fromDisk != null) return fromDisk;
-        }
-        Drawable d = resolveIconDrawable(app);
-        Bitmap fresh = (d != null) ? IconRenderer.process(d, iconPx) : null;
-        if (fresh != null && dc != null) dc.writeAsync(app.packageName, iconPx, fresh);
-        return fresh;
-    }
 
-    /**
-     * Resolve the launcher icon Drawable for an {@link AppInfo}.
-     *
-     * <p>Two paths:
-     * <ol>
-     *   <li>{@code app.ri != null} â the AppInfo came from a fresh
-     *       {@link android.content.pm.PackageManager#queryIntentActivities}
-     *       call. {@link android.content.pm.ResolveInfo#loadIcon} returns
-     *       the activity's launcher drawable directly.</li>
-     *   <li>{@code app.ri == null} â the AppInfo was reconstructed from
-     *       the on-disk {@link AppListCache} (which cannot serialise
-     *       ResolveInfo). Fall back to
-     *       {@link android.content.pm.PackageManager#getActivityIcon(android.content.ComponentName)}
-     *       which gives the same drawable via the activity's
-     *       ComponentName â same binder cost, same result. Throws
-     *       {@link android.content.pm.PackageManager.NameNotFoundException}
-     *       when the package vanished between the cache write and the
-     *       read; the next package broadcast invalidates the cache so
-     *       the stale entry doesn't survive long.</li>
-     * </ol>
-     *
-     * <p>Returns {@code null} on any exception â the icon-load callers
-     * already handle null from the previous {@code ri.loadIcon} path
-     * (placeholder cell stays until a future cache refresh succeeds).
-     */
-    private Drawable resolveIconDrawable(AppInfo app) {
-        if (app == null) return null;
-        // Request icons at 2Ã the device's actual screen density (the
-        // standard "give the downscaler headroom" ratio â same idea as
-        // 2x/3x web assets), capped at DENSITY_XXXHIGH (640 dpi).
-        //
-        // Why not just hardcode XXXHIGH for every device? On a TV box
-        // that already reports a high density (xhdpi+, the common case
-        // on modern TVs), 2Ã naturally saturates at the XXXHIGH cap, so
-        // behaviour there is unchanged. But on the boxes that actually
-        // have the bug â ones reporting a LOW density (e.g. 160 dpi =
-        // mdpi), where ri.loadIcon(pm) fetches the mdpi asset and
-        // upscales it to iconPx, looking blurry â unconditionally
-        // requesting XXXHIGH forces decoding a ~640 dpi asset (e.g. a
-        // 432Ã432 px adaptive-icon foreground layer) when the screen
-        // only needed roughly 320 dpi worth of sharpness. That's a 4Ã
-        // larger decode (and proportionally more transient ARGB_8888
-        // memory) for zero additional visible benefit, multiplied across
-        // every app on the shelf during the initial icon-load flood â
-        // exactly the moment low-RAM devices are already under the most
-        // memory pressure. Scaling the request to 2Ã what the device
-        // actually needs fixes the same blurry-icon bug with a request
-        // proportional to what will actually be visible.
-        int deviceDensityDpi = Math.round(density * DisplayMetrics.DENSITY_DEFAULT);
-        final int targetDensity = Math.min(deviceDensityDpi * 2, DisplayMetrics.DENSITY_XXXHIGH);
-        if (app.ri != null) {
-            // Fast path: ri.activityInfo already carries the icon resource ID
-            // in memory. getResourcesForApplication() does cost a binder hop
-            // into system_server the first time it's called for a given
-            // package, but PackageManager caches the returned Resources
-            // object internally, so every subsequent icon load for that
-            // same package is just a HashMap lookup.
-            ActivityInfo ai = app.ri.activityInfo;
-            if (ai != null) {
-                int iconRes = ai.getIconResource();
-                if (iconRes != 0) {
-                    try {
-                        Resources res = pm.getResourcesForApplication(ai.packageName);
-                        Drawable d = res.getDrawableForDensity(iconRes, targetDensity, null);
-                        if (d != null) return d;
-                    } catch (Exception ignored) { /* fall through */ }
-                }
-            }
-            try {
-                return app.ri.loadIcon(pm);
-            } catch (RuntimeException ignored) {
-                return null;
-            }
-        }
-        if (app.component != null) {
-            try {
-                return pm.getActivityIcon(app.component);
-            } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
-                return null;
-            }
-        }
-        return null;
-    }
 
     // ââ Banner-tile pipeline (v1.5.0) ââââââââââââââââââââââââââââââââââââ
     // Mirrors the icon pipeline (preWarmIcon / loadIconAsync) but produces
@@ -3304,106 +2604,9 @@ public class LauncherActivity extends Activity {
     // {@link IconTarget} cells (their display bitmap is the banner). Does NOT
     // fire {@link #onIconLoaded} â that hook is for the round chip icons.
 
-    /** Resolve the app's TV banner ({@code android:banner}) drawable, or
-     *  {@code null} if it ships none (the common case for phone-style apps â
-     *  those fall back to a generated tile). */
-    private Drawable resolveBannerDrawable(AppInfo app) {
-        if (app == null) return null;
-        try {
-            if (app.ri != null && app.ri.activityInfo != null) {
-                Drawable b = app.ri.activityInfo.loadBanner(pm);
-                if (b != null) return b;
-            }
-        } catch (RuntimeException ignored) { /* fall through */ }
-        try {
-            Drawable b = pm.getApplicationBanner(app.packageName);
-            if (b != null) return b;
-        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) { /* none */ }
-        return null;
-    }
 
-    /** Background-thread banner loader: real banner art (cover-fit) when the
-     *  app provides one, else a generated tile (icon on a tinted rounded
-     *  rect). Always returns a {@code BANNER_W Ã BANNER_H} bitmap (or null). */
-    private Bitmap loadBannerBlocking(AppInfo app) {
-        if (app == null) return null;
-        final int w = tileWpx, h = bannerHpx, corner = tileCornerPx;
-        // TV-input tile: a generated glyph + label (there is no app banner or
-        // icon to resolve). Distinct, self-identifying at rest.
-        if (app.tvInputId != null) {
-            return IconRenderer.generateInputTile(w, h, corner, app.label, density);
-        }
-        Drawable banner = resolveBannerDrawable(app);
-        if (banner != null) {
-            Bitmap b = IconRenderer.processBannerArt(banner, w, h, corner);
-            if (b != null) return b;
-        }
-        Drawable icon = resolveIconDrawable(app);
-        return IconRenderer.generateBannerTile(icon, w, h, corner);
-    }
 
-    void preWarmBanner(AppInfo app) {
-        if (bannerCache == null) return;
-        String key = app.packageName;
-        if (bannerCache.get(key) != null || bannerInflight.containsKey(key)) return;
-        List<IconTarget> waiters = new ArrayList<>(2);
-        bannerInflight.put(key, waiters);
-        try {
-            iconExecutor.execute(() -> {
-                if (destroyed) return;
-                Bitmap bmp = null;
-                try { bmp = loadBannerBlocking(app); if (bmp != null) bannerCache.put(key, bmp); }
-                catch (OutOfMemoryError | RuntimeException ignored) {}
-                if (destroyed) return;
-                final Bitmap fb = bmp;
-                runOnUiThread(() -> {
-                    if (destroyed) return;
-                    List<IconTarget> pending = bannerInflight.remove(key);
-                    if (pending != null && fb != null) {
-                        for (int i = 0, n = pending.size(); i < n; i++) {
-                            IconTarget cell = pending.get(i);
-                            if (cell.iconTargetVisible() && key.equals(cell.iconTargetPackage()))
-                                cell.setIconBitmap(fb);
-                        }
-                    }
-                });
-            });
-        } catch (java.util.concurrent.RejectedExecutionException e) { bannerInflight.remove(key); }
-    }
 
-    void loadBannerAsync(AppInfo app, IconTarget target) {
-        if (bannerCache == null) return;
-        String key = app.packageName;
-        Bitmap cached = bannerCache.get(key);
-        if (cached != null) { target.setIconBitmap(cached); return; }
-        List<IconTarget> waiters = bannerInflight.get(key);
-        if (waiters != null) {
-            if (!waiters.contains(target)) waiters.add(target);
-            return;
-        }
-        waiters = new ArrayList<>(2); waiters.add(target);
-        bannerInflight.put(key, waiters);
-        final List<IconTarget> fw = waiters;
-        try {
-            iconExecutor.execute(() -> {
-                if (destroyed) return;
-                Bitmap bmp = null;
-                try { bmp = loadBannerBlocking(app); if (bmp != null) bannerCache.put(key, bmp); }
-                catch (OutOfMemoryError | RuntimeException ignored) {}
-                if (destroyed) return;
-                final Bitmap fb = bmp;
-                runOnUiThread(() -> {
-                    if (destroyed) return;
-                    bannerInflight.remove(key);
-                    if (fb == null) return;
-                    for (IconTarget cell : fw) {
-                        if (cell.iconTargetVisible() && key.equals(cell.iconTargetPackage()))
-                            cell.setIconBitmap(fb);
-                    }
-                });
-            });
-        } catch (java.util.concurrent.RejectedExecutionException e) { bannerInflight.remove(key); }
-    }
 
     void positionRing(View cell) {
         RingView rv = ringView; FrameLayout r = root;
@@ -3701,7 +2904,7 @@ public class LauncherActivity extends Activity {
         // (other than a one-time thread-creation cost in the Âµs range).
         //
         // Queue capacity: RecyclingShelfView.setApps() submits ONE
-        // preWarmIcon() task per app, synchronously, in a tight loop â
+        // IconLoading.preWarmIcon(this) task per app, synchronously, in a tight loop â
         // every cold-start app count lands on this queue essentially at
         // once. A 128-deep bound was tight enough that TV boxes shipping
         // with large pre-installed app catalogues (150-300+ streaming
