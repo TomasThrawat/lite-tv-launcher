@@ -3,35 +3,22 @@ package dev.lite.launcher;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.BroadcastReceiver;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
-import android.content.res.Resources;
 import android.text.format.DateFormat;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Paint;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.graphics.RenderEffect;
-import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.Settings;
-import android.text.TextUtils;
-import android.text.TextPaint;
 import android.util.ArrayMap;
 import android.util.ArraySet;
 import android.util.DisplayMetrics;
@@ -40,8 +27,6 @@ import android.util.SparseArray;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
-import android.view.SoundEffectConstants;
-import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -55,14 +40,12 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.OverScroller;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -97,7 +80,7 @@ public class LauncherActivity extends Activity {
     private static final String PREFS          = "bare_launcher";
     private static final String KEY_WP_URI     = "wp_uri";
     static final String KEY_SCROLL_IDX = "scroll_idx";
-    private static final String KEY_APP_ORDER  = "app_order";
+    static final String KEY_APP_ORDER  = "app_order";
     /** v1.5.0: number of leading apps (in the visible / non-hidden order)
      *  that form the bottom "home favourites" row and, equivalently, the
      *  centred first row of the pull-down app drawer. Range [0, COLS]. Absent on
@@ -108,7 +91,7 @@ public class LauncherActivity extends Activity {
      *  The flat {@link #KEY_APP_ORDER} string is unchanged and stays the
      *  single source of truth for ordering; this key only records where the
      *  home/drawer boundary sits. */
-    private static final String KEY_HOME_COUNT = "home_count";
+    static final String KEY_HOME_COUNT = "home_count";
     // Persisted remote-keyâapp shortcut map. Format: "kc=pkg,kc=pkg,...".
     // Keys are raw Android keycode integers (e.g. 183 = KEYCODE_PROG_RED).
     // Loaded once at startup into the in-memory keyMap SparseArray; every
@@ -229,10 +212,10 @@ public class LauncherActivity extends Activity {
     // "front is always front" invariant. The activity holds these as
     // fields only so {@code onDestroy} can clear the references; all
     // bitmap mutation goes through the controller.
-    private ImageView          wallpaperFront;
-    private ImageView          wallpaperBack;
+    ImageView          wallpaperFront;
+    ImageView          wallpaperBack;
     private WallpaperController wallpaperCtl;
-    private TextView           clockView;
+    TextView           clockView;
     View               netBtn;
     /** Live WiFi-connected state driving the netBtn glyph (filled when
      *  connected, outline when not). Updated by {@link #netCallback} and on
@@ -357,7 +340,7 @@ public class LauncherActivity extends Activity {
      *  package broadcast / hide-toggle / loadApps reconcile when
      *  the user has any hidden apps configured. UI thread only â
      *  no synchronisation needed. */
-    private final ArrayList<AppInfo> visibleScratch = new ArrayList<>();
+    final ArrayList<AppInfo> visibleScratch = new ArrayList<>();
 
     private boolean pkgChangedWhilePaused = false;
     /** Packages flagged by {@link #packageReceiver} as REPLACED / CHANGED
@@ -877,429 +860,6 @@ public class LauncherActivity extends Activity {
         }
     };
 
-    void applyStoredOrder(List<AppInfo> apps) {
-        String raw = prefs.getString(KEY_APP_ORDER, null);
-        Map<String, Integer> rank = AppOrder.parse(raw);
-        if (rank.isEmpty()) return;
-        Collections.sort(apps, (a, b) -> {
-            Integer ra = rank.get(a.packageName), rb = rank.get(b.packageName);
-            if (ra != null && rb != null) return ra - rb;
-            if (ra != null) return -1;
-            if (rb != null) return  1;
-            // Use the JDK's locale-independent case-insensitive comparator.
-            // String.compareToIgnoreCase uses the default Locale and famously
-            // mis-orders Turkish "I"/"i" vs ASCII letters â we don't want that
-            // for an app launcher whose order should be deterministic across
-            // locales.
-            return String.CASE_INSENSITIVE_ORDER.compare(a.label, b.label);
-        });
-    }
-
-    void saveOrder() {
-        if (appList.isEmpty()) return;
-        ArrayList<String> pkgs = new ArrayList<>(appList.size());
-        for (int i = 0; i < appList.size(); i++) pkgs.add(appList.get(i).packageName);
-        prefs.edit()
-                .putString(KEY_APP_ORDER, AppOrder.serialize(pkgs)).apply();
-        // Mirror the order into the AppListCache so the next cold start
-        // renders the shelf in the user's just-saved arrangement instead
-        // of the previous order. Without this nudge, the next cold start
-        // would render in the OLD cached order for ~200 ms before the
-        // PM-scan reconcile detects the order change and re-renders â
-        // visible as a transient flicker after every reorder + reboot.
-        // Best-effort write on a background thread: appExecutor uses a
-        // DiscardPolicy, so a saturated (or shut-down) executor silently
-        // drops the task rather than throwing â the cache then converges
-        // on the next loadApps reconcile that detects the new order.
-        final ArrayList<AppInfo> snapshot = new ArrayList<>(appList);
-        final Context appCtx = getApplicationContext();
-        appExecutor.execute(() -> AppListCache.writeFileFromAppInfo(appCtx, snapshot));
-    }
-
-    /** Persist the home/drawer boundary. Cheap and synchronous â written only
-     *  when the boundary actually moves (a drawer promote/demote, or the
-     *  one-time migration default). See {@link #KEY_HOME_COUNT}. */
-    void saveHomeCount() {
-        prefs.edit().putInt(KEY_HOME_COUNT, Math.max(0, homeCount)).apply();
-    }
-
-    /** Resolve {@link #homeCount} against the current visible-app count.
-     *
-     *  <p>First call with a non-empty list reads the persisted value or, when
-     *  absent (the v1.5.0 upgrade), falls back to
-     *  {@link HomeDrawerModel#defaultHomeCount(int)} â the first
-     *  {@link HomeDrawerModel#COLS} of the
-     *  user's EXISTING stored order â and writes it back so the migration
-     *  default sticks. Later calls only re-clamp in memory (persisting a
-     *  shrink, e.g. when the user hides enough apps that the home row no
-     *  longer fits).
-     *
-     *  <p>Deliberately a no-op while {@code visibleCount == 0}: the cold-start
-     *  cache pre-paint can momentarily see an empty list, and resolving to 0
-     *  there would wrongly stick an empty home row before the authoritative
-     *  PM scan ever runs. */
-    private void resolveHomeCount(int visibleCount) {
-        if (visibleCount <= 0) return;
-        if (homeCount < 0) {
-            int stored = prefs.getInt(KEY_HOME_COUNT, -1);
-            homeCount = (stored < 0)
-                    ? HomeDrawerModel.defaultHomeCount(visibleCount)
-                    : HomeDrawerModel.clampHomeCount(stored, visibleCount);
-            if (homeCount < 1) homeCount = 1;   // never strand an empty home row
-            saveHomeCount();
-        } else {
-            int clamped = HomeDrawerModel.clampHomeCount(homeCount, visibleCount);
-            if (clamped < 1) clamped = 1;
-            if (clamped != homeCount) { homeCount = clamped; saveHomeCount(); }
-        }
-    }
-
-    /** The visible app list = {@link #appList} minus {@link #hiddenApps},
-     *  preserving order. Returns {@link #appList} directly (no copy) when no
-     *  apps are hidden; otherwise fills the reusable {@link #visibleScratch}.
-     *  Callers must treat the result as read-only and short-lived â every
-     *  {@code setApps} consumer snapshots it into its own {@code displayed}
-     *  list, so the scratch never leaks across UI events. */
-    private List<AppInfo> buildVisibleList() {
-        if (hiddenApps.isEmpty()) return appList;
-        ArrayList<AppInfo> v = visibleScratch;
-        v.clear();
-        v.ensureCapacity(appList.size());
-        for (int i = 0, n = appList.size(); i < n; i++) {
-            AppInfo a = appList.get(i);
-            if (!hiddenApps.contains(a.packageName)) v.add(a);
-        }
-        return v;
-    }
-
-    /** Effective, clamped home-row size for the current visible count. Never
-     *  negative; safe to use as a list bound. Enforces a floor of one home app
-     *  whenever any app is visible so the home screen always has a cell to
-     *  focus (and to press DOWN on to open the drawer) â an empty home row
-     *  would otherwise strand the user with no way back into the drawer. */
-    int effectiveHomeCount(int visibleCount) {
-        if (visibleCount <= 0) return 0;
-        return Math.max(1, HomeDrawerModel.clampHomeCount(homeCount, visibleCount));
-    }
-
-    /** Feed the bottom home row the first {@code hc} visible apps (the shelf
-     *  centres a short list and scrolls a long one â unchanged behaviour). */
-    private void pushHomeRow(RecyclingShelfView s, List<AppInfo> visible, int hc) {
-        if (s == null) return;
-        if (hc >= visible.size()) s.setApps(visible);
-        else                      s.setApps(visible.subList(0, hc));
-    }
-
-    /** Mirror a reordered <em>visible</em> list back into the master
-     *  {@link #appList}, keeping every hidden app pinned at its original
-     *  absolute slot. The non-hidden slots are refilled, in order, from
-     *  {@code newVisible}; {@link #appByPackage} is rebuilt to match. Used by
-     *  the drawer's Move mode (whose {@code displayed} list IS the visible
-     *  list) so a 2-D reorder updates the persisted order without scrambling
-     *  hidden-app placement â the same invariant the shelf's
-     *  {@code swapWithNeighbour} maintains for single swaps. */
-    void rebuildAppListFromVisible(List<AppInfo> newVisible) {
-        if (hiddenApps.isEmpty()) {
-            if (newVisible != appList) { appList.clear(); appList.addAll(newVisible); }
-        } else {
-            int n = appList.size();
-            AppInfo[] result = new AppInfo[n];
-            boolean[] hiddenSlot = new boolean[n];
-            for (int i = 0; i < n; i++) {
-                AppInfo a = appList.get(i);
-                if (hiddenApps.contains(a.packageName)) { hiddenSlot[i] = true; result[i] = a; }
-            }
-            int vi = 0;
-            for (int i = 0; i < n; i++) {
-                if (!hiddenSlot[i]) {
-                    result[i] = (vi < newVisible.size()) ? newVisible.get(vi++) : appList.get(i);
-                }
-            }
-            appList.clear();
-            for (AppInfo a : result) appList.add(a);
-        }
-        appByPackage.clear();
-        for (int i = 0, n = appList.size(); i < n; i++) {
-            AppInfo a = appList.get(i);
-            appByPackage.put(a.packageName, a);
-        }
-    }
-
-    /** Open the pull-down app drawer, mirroring the current order / home
-     *  boundary and landing focus on the same app the user was on in the home
-     *  row. No-op if the drawer is already open or there are no apps. */
-    void openDrawer() {
-        AppDrawer d = drawer; RecyclingShelfView s = shelf;
-        if (d == null || s == null) return;
-        if (d.getVisibility() == View.VISIBLE) return;
-        List<AppInfo> visible = buildVisibleList();
-        if (visible.isEmpty()) return;
-        resetHomeAlpha();   // clear any leftover alpha from an interrupted close-fade
-        resolveHomeCount(visible.size());
-        int hc = effectiveHomeCount(visible.size());
-        d.setApps(visible, hc);
-        // The drawer's row 0 IS the home favourites row, so the focused home
-        // cell maps 1:1 to a drawer index. Pressing DOWN drops the selector
-        // into the drawer ONE ROW BELOW the favourite the user was on â the
-        // app sitting directly under it (navDown). When the home row is the
-        // only row (few apps), navDown returns the same index so focus simply
-        // stays on the favourite. Clamp the home index defensively.
-        int homeIdx = Math.min(Math.max(0, s.focusedIndex), Math.max(0, hc - 1));
-        int focus = HomeDrawerModel.navDown(homeIdx, visible.size(), hc);
-        // Hide the home shelf while the drawer covers the screen so we never
-        // draw both grids at once (the drawer's row 0 already mirrors the home
-        // row). INVISIBLE (not GONE) avoids a relayout on open/close.
-        s.setVisibility(View.INVISIBLE);
-        setHomeChromeVisible(false);
-        // Frosted backdrop: blur the wallpaper behind the translucent drawer.
-        // The shared selection ring stays WHITE in the drawer (it reads well
-        // over the frosted surface) â same colour as on the home shelf.
-        applyDrawerBlur(true);
-        d.open(focus);
-    }
-
-    /** Close the drawer, re-derive the home row from the (possibly changed)
-     *  order / home boundary, and return focus to the home favourites screen.
-     *  Focus lands on the drawer's focused app when it is a home app,
-     *  otherwise the nearest home app; when the home row is empty it falls
-     *  back to the toolbar so focus is never lost. */
-    void closeDrawer() {
-        AppDrawer d = drawer;
-        // Leaving the drawer cancels any pending post-uninstall refocus / home
-        // shrink so they can't apply to a later, unrelated reconcile.
-        pendingDrawerRefocus = -1;
-        pendingUninstallPkg  = null;
-        if (d == null || d.getVisibility() != View.VISIBLE) return;
-        if (d.closing) return;   // a close is already animating â ignore re-triggers (held DPAD-UP)
-        final int drawerFocus = d.focusedIndex;
-        if (d.reorderMode) d.exitReorderMode(false);
-        // Clear the wallpaper blur NOW (not in the close end-callback). If we
-        // waited until the slide finished, the translucent veil would fade to
-        // zero while the GPU blur was still applied, briefly revealing the bare
-        // blurred wallpaper before it snapped sharp â the "second blur" flash.
-        // Clearing it up front means the veil fades over an already-sharp
-        // wallpaper, and it drops the blur a few frames earlier (cheaper).
-        applyDrawerBlur(false);
-        // Start the drawer's downward fade. close() hides the ring up front so
-        // it can't trail the slide.
-        d.close(null);
-
-        // Restore the home surface IMMEDIATELY, concurrently with the fade â
-        // not in the fade's end-action. The shelf + clock + toolbar cross-fade
-        // in behind the still-translucent, fading drawer, which eliminates the
-        // hard "pop"/blink the old end-of-fade restore produced. Focus + the
-        // selection ring land on the destination home cell right away, so the
-        // ring no longer lingers at the old drawer slot for a beat before
-        // dropping to the home row.
-        RecyclingShelfView s2 = shelf;
-        if (s2 == null || destroyed) return;
-        final List<AppInfo> visibleSnapshot = new ArrayList<>(buildVisibleList());
-        resolveHomeCount(visibleSnapshot.size());
-        final int hc = effectiveHomeCount(visibleSnapshot.size());
-        setHomeChromeVisible(true);             // restore toolbar + clock
-        s2.setVisibility(View.VISIBLE);         // restore the home shelf hidden on open
-        if (hc <= 0 || visibleSnapshot.isEmpty()) {
-            pushHomeRow(s2, visibleSnapshot, hc);   // clears the shelf
-            RingView rv = ringView; if (rv != null) rv.setVisibility(View.INVISIBLE);
-            View nb = netBtn; if (nb != null) nb.requestFocus();
-            return;
-        }
-        // Land focus on the drawer's app when it is a home app, else the
-        // nearest home app. Seed focusedIndex so the shelf's setApps posts
-        // its focus request onto the right cell.
-        int homeIdx = (drawerFocus >= 0 && drawerFocus < hc) ? drawerFocus : Math.max(0, hc - 1);
-        s2.focusedIndex = homeIdx;
-        s2.snapNextFocus = true;   // calm, no focus-bounce on return
-        // Cross-fade the home surface in as the drawer slides down â mirrors
-        // the open animation so the return reads as one smooth motion instead
-        // of an instant pop. Set alpha to 0 BEFORE pushHomeRow binds + paints
-        // the cells, then animate to opaque over the same window as the
-        // drawer's downward fade.
-        beginHomeFadeIn();
-        pushHomeRow(s2, visibleSnapshot, hc);
-    }
-
-    /** Fade the home surface (shelf, clock, selection ring) from transparent
-     *  to opaque over {@link #DRAWER_ANIM_MS}, concurrently with the drawer's
-     *  downward fade in {@link #closeDrawer}. The small corner toolbar pills
-     *  are left to their own idle alpha (they reappear at the screen edge
-     *  where an instant restore isn't perceptible); fading the central
-     *  content is what removes the "snap". Cheap â a handful of alpha tweens.
-     *
-     *  The shelf fades WITHOUT a hardware layer. A withLayer() fade flattens
-     *  the shelf to a GPU texture sized to the shelf's bounds â but the shelf
-     *  is only one cell tall (its height == cellHpx) and the focused tile is
-     *  scaled to FOCUS_SCALE, so its banner overflows the shelf's top edge by
-     *  ~3 %. The layer clipped that overflow, leaving a thin slice shaved off
-     *  the top of the selected icon for the whole return fade. The shelf has
-     *  clipChildren=false, so fading without a layer lets the scaled tile draw
-     *  past the shelf bounds (into the root) un-clipped. The home row is a
-     *  single row of non-overlapping tiles, so a per-child alpha fade is
-     *  visually identical to a layered one â and marginally cheaper (no layer
-     *  alloc / save-restore). */
-    private void beginHomeFadeIn() {
-        fadeViewIn(shelf);
-        fadeViewIn(clockView);
-        fadeViewIn(ringView);
-        // Toolbar pills fade in to their dim idle alpha (0.6 â the rest value
-        // their own focus listeners use), so an unfocused pill lands correctly
-        // and the corner cluster no longer pops while the centre cross-fades.
-        fadeViewIn(netBtn, 0.6f);
-        fadeViewIn(mapperBtnView, 0.6f);
-    }
-
-    private void fadeViewIn(View v) {
-        fadeViewIn(v, 1f);
-    }
-
-    private void fadeViewIn(View v, float to) {
-        if (v == null) return;
-        v.animate().cancel();
-        v.setAlpha(0f);
-        v.animate()
-                .alpha(to).setDuration(DRAWER_ANIM_MS).setInterpolator(SCROLL_EASE)
-                .start();
-    }
-
-    /** Snap the home surface (shelf, clock, ring, toolbar pills) back to its
-     *  resting opacity and cancel any in-flight fade. Guards against an
-     *  interrupted close-fade â the drawer reopened, or an app launched,
-     *  mid-fade â leaving any of them stuck semi-transparent. Pills reset to
-     *  their dim idle alpha (0.6); the others to fully opaque. Cheap; called
-     *  on drawer-open and on the resume-time drawer teardown. */
-    private void resetHomeAlpha() {
-        RecyclingShelfView s = shelf; if (s != null) { s.animate().cancel(); s.setAlpha(1f); }
-        TextView cv = clockView;      if (cv != null) { cv.animate().cancel(); cv.setAlpha(1f); }
-        RingView rv = ringView;       if (rv != null) { rv.animate().cancel(); rv.setAlpha(1f); }
-        View nb = netBtn;             if (nb != null) { nb.animate().cancel(); nb.setAlpha(0.6f); }
-        View mb = mapperBtnView;      if (mb != null) { mb.animate().cancel(); mb.setAlpha(0.6f); }
-    }
-
-    /** Frosted-glass backdrop for the drawer: GPU-blur the (static) wallpaper
-     *  on Android 12+ (RenderEffect) so the translucent white drawer reads as
-     *  frosted glass. The blur is computed once into the wallpaper view's
-     *  render node â no per-frame cost. No-op on older devices, where the
-     *  drawer falls back to a near-opaque light veil. */
-    void applyDrawerBlur(boolean on) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
-        RenderEffect fx = null;
-        if (on) {
-            float r = dp(36);
-            fx = RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP);
-        }
-        if (wallpaperFront != null) wallpaperFront.setRenderEffect(fx);
-        if (wallpaperBack  != null) wallpaperBack .setRenderEffect(fx);
-    }
-
-    /** Hide / restore the home "chrome" (toolbar pills + clock) while the
-     *  drawer is open. The drawer surface is translucent, so leaving the
-     *  sharp toolbar/clock behind it would ghost through the frost. The home
-     *  shelf is hidden separately (it owns focus-restore logic). */
-    void setHomeChromeVisible(boolean visible) {
-        View nb = netBtn;        if (nb != null) nb.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
-        View mb = mapperBtnView; if (mb != null) mb.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
-        TextView cv = clockView;
-        if (cv != null) cv.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
-    }
-
-    /** Launch the system uninstall flow for {@code app}. Shared by the drawer
-     *  cell's reorder menu; the shelf cell keeps its own copy (which also
-     *  manages its reorder teardown). Mirrors the shelf's ACTION_DELETE â
-     *  ACTION_UNINSTALL_PACKAGE fallback chain. */
-    boolean doUninstall(AppInfo app) {
-        if (app == null || app.tvInputId != null) return false;   // inputs aren't uninstallable
-        Uri pkgUri = Uri.fromParts("package", app.packageName, null);
-        Intent primary = new Intent(Intent.ACTION_DELETE, pkgUri)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (tryStartActivityResolved(primary)) return true;
-        @SuppressWarnings("deprecation")
-        Intent fallback = new Intent(Intent.ACTION_UNINSTALL_PACKAGE, pkgUri)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (tryStartActivityResolved(fallback)) return true;
-        showToast(getString(R.string.toast_cannot_uninstall, app.label));
-        return false;
-    }
-
-    /** Open the system "App info" page for {@code app}. Shared by the drawer
-     *  cell's reorder menu. Returns whether the system screen was launched. */
-    boolean doAppInfo(AppInfo app) {
-        if (app == null || app.tvInputId != null) return false;   // inputs have no App-info page
-        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                Uri.fromParts("package", app.packageName, null))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (tryStartActivityResolved(i)) return true;
-        showToast(getString(R.string.toast_no_app_info));
-        return false;
-    }
-
-    /** Hide {@code app} from the home shelf and drawer. The app stays
-     *  installed and remains available for remote-key shortcuts and in the
-     *  Manage-hidden-apps screen (where OK unhides it). Invoked from the
-     *  long-press context menu's "Hide" row on either surface.
-     *
-     *  <p>Re-filters both grids immediately (single {@link #applyShelfApps}
-     *  pass) and keeps D-pad focus on a valid cell: when hiding from the open
-     *  drawer the drawer stays open and refocuses near the removed slot; when
-     *  hiding from the home shelf focus lands on a remaining home cell (or the
-     *  toolbar if the home row is now empty).
-     *
-     *  @param fromDrawer true if invoked from the drawer (keep it open),
-     *                    false if from the home shelf.
-     *  @param focusHint  the index the hidden app occupied, used to choose a
-     *                    sensible neighbouring cell to refocus. */
-    void hideApp(AppInfo app, boolean fromDrawer, int focusHint) {
-        if (app == null) return;
-        // Was the hidden app sitting in the home row? Capture BEFORE mutating
-        // the hidden set (focusHint is the app's index on its surface: a shelf
-        // index is always a home slot; a drawer index is a home slot when it's
-        // below the home boundary).
-        int oldHc = effectiveHomeCount(AppLoading.countVisible(this, appList));
-        boolean wasHome = focusHint >= 0 && focusHint < oldHc;
-        if (!hiddenApps.add(app.packageName)) return;   // already hidden â no-op
-        saveHiddenApps();
-        // Shrink the home row by one when a home favourite is hidden, so its
-        // slot simply disappears instead of the first drawer app being pulled
-        // up to keep the row at its old size. (Drawer apps don't affect it.)
-        if (wasHome && homeCount > 1) { homeCount--; saveHomeCount(); }
-        // The Manage-hidden-apps list is rebuilt lazily; this app must now
-        // appear there. (buildHideChips rebuilds from hiddenApps on open.)
-        keymapHideBuiltSize = -1;
-        keymapHideDirty     = true;
-        RecyclingShelfView s = shelf;
-        if (s == null) return;
-        applyShelfApps(s);   // rebuilds the home row AND drawer.setApps, both minus hidden
-        AppDrawer d = drawer;
-        if (fromDrawer && d != null && d.getVisibility() == View.VISIBLE) {
-            // applyShelfApps -> drawer.setApps() already posts its own focus
-            // request to the drawer's clamped index. Post ours AFTER it (same
-            // view queue, enqueued later â runs later â wins) so the selector
-            // lands on the slot the hidden app vacated instead of being pulled
-            // to the last cell by setApps' stale post.
-            final AppDrawer fd = d;
-            final int hint = focusHint;
-            fd.post(() -> {
-                if (fd.getVisibility() != View.VISIBLE) return;
-                int n = AppLoading.countVisible(this, appList);
-                if (n > 0) fd.requestFocusOnIndex(Math.max(0, Math.min(hint, n - 1)), true);
-            });
-        } else {
-            int last = s.lastIndex();
-            if (last < 0) { View nb = netBtn; if (nb != null) nb.requestFocus(); }
-            else          s.requestFocusOnIndex(Math.max(0, Math.min(focusHint, last)), true);
-        }
-    }
-
-    /** Start {@code intent} only if some activity resolves it. Returns whether
-     *  the launch was attempted. Defensive against stripped TV ROMs that lack
-     *  a Settings/uninstaller activity. */
-    private boolean tryStartActivityResolved(Intent intent) {
-        try {
-            if (intent.resolveActivity(pm) == null) return false;
-            startActivity(intent);
-            return true;
-        } catch (Exception ignored) { return false; }
-    }
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -1382,7 +942,7 @@ public class LauncherActivity extends Activity {
                 AppDrawer dr = drawer;
                 if (dr != null && dr.getVisibility() == View.VISIBLE) {
                     if (dr.reorderMode) dr.exitReorderMode(false);
-                    else                closeDrawer();
+                    else                HomeState.closeDrawer(this);
                     return;
                 }
                 // 4. Otherwise no-op: the launcher is HOME â back from the
@@ -1439,8 +999,8 @@ public class LauncherActivity extends Activity {
                 d2.animate().cancel();
                 d2.setAlpha(1f);
                 d2.setTranslationY(0f);
-                applyDrawerBlur(true);
-                setHomeChromeVisible(false);
+                HomeState.applyDrawerBlur(this, true);
+                HomeState.setHomeChromeVisible(this, false);
                 RecyclingShelfView sh = shelf;
                 if (sh != null) sh.setVisibility(View.INVISIBLE);
                 final AppDrawer fd = d2;
@@ -1457,10 +1017,10 @@ public class LauncherActivity extends Activity {
                 if (d2 != null) d2.forceHide();
                 RecyclingShelfView sh = shelf;
                 if (sh != null) {
-                    resetHomeAlpha();   // app may have launched mid close-fade â clear leftover alpha
+                    HomeState.resetHomeAlpha(this);   // app may have launched mid close-fade â clear leftover alpha
                     sh.setVisibility(View.VISIBLE);
-                    List<AppInfo> vis = buildVisibleList();
-                    pushHomeRow(sh, vis, effectiveHomeCount(vis.size()));
+                    List<AppInfo> vis = HomeState.buildVisibleList(this);
+                    HomeState.pushHomeRow(this, sh, vis, HomeState.effectiveHomeCount(this, vis.size()));
                 }
             }
         }
@@ -1767,7 +1327,7 @@ public class LauncherActivity extends Activity {
         AppDrawer d = drawer;
         if (d != null && d.getVisibility() == View.VISIBLE) {
             if (d.reorderMode) d.exitReorderMode(false);
-            else              closeDrawer();
+            else              HomeState.closeDrawer(this);
             return;
         }
         RecyclingShelfView s = shelf;
@@ -2376,10 +1936,10 @@ public class LauncherActivity extends Activity {
         // the drawer shows the whole visible list. Both setApps consumers
         // snapshot into their own displayed list, so the shared visible list
         // (possibly the reused visibleScratch) never leaks across UI events.
-        List<AppInfo> visible = buildVisibleList();
-        if (resolveCount) resolveHomeCount(visible.size());
+        List<AppInfo> visible = HomeState.buildVisibleList(this);
+        if (resolveCount) HomeState.resolveHomeCount(this, visible.size());
         else if (homeCount < 0) homeCount = Math.max(1, prefs.getInt(KEY_HOME_COUNT, 1));
-        int hc = effectiveHomeCount(visible.size());
+        int hc = HomeState.effectiveHomeCount(this, visible.size());
         // Clamp BEFORE building the home row so every applyShelfApps()
         // caller gets a safe focusedIndex for free. Without this, a stale
         // index left over from a shrunk home row (hiding several home
@@ -2391,7 +1951,7 @@ public class LauncherActivity extends Activity {
         // right" symptom. The async-reconcile call site already guards
         // this explicitly for its own case; this covers every caller.
         if (hc > 0) s.focusedIndex = Math.min(s.focusedIndex, hc - 1);
-        pushHomeRow(s, visible, hc);
+        HomeState.pushHomeRow(this, s, visible, hc);
         AppDrawer d = drawer;
         if (d != null) d.setApps(visible, hc);
     }
