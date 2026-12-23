@@ -18,7 +18,7 @@ internal fun LauncherActivity.preWarmIcon(app: AppInfo) {
     // Register an empty waiter list — visible cells self-register via loadIconAsync/bind().
     // The redundant attached-cell scan was removed: it caused double setIconBitmap delivery
     // when a cell was already in the waiters list AND matched the attached scan.
-    val waiters: List<IconTarget> = ArrayList(2)
+    val waiters: MutableList<IconTarget> = ArrayList(2)
     iconInflight.put(key, waiters)
     try {
         iconExecutor.execute {
@@ -55,13 +55,13 @@ internal fun LauncherActivity.preWarmIcon(app: AppInfo) {
 internal fun LauncherActivity.loadIconBlocking(app: AppInfo?): Bitmap? {
     if (app == null) return null
     val dc = iconDiskCache
-    val iconPx = dp(ICON_DP)
+    val iconPx = dp(LauncherActivity.ICON_DP)
     if (dc != null) {
         val fromDisk = dc.tryRead(app.packageName, iconPx)
         if (fromDisk != null) return fromDisk
     }
     val d = resolveIconDrawable(app)
-    val fresh = if (d != null) process(d, iconPx) else null
+    val fresh = if (d != null) IconRenderer.process(d, iconPx) else null
     if (fresh != null && dc != null) dc.writeAsync(app.packageName, iconPx, fresh)
     return fresh
 }
@@ -70,8 +70,9 @@ internal fun LauncherActivity.resolveIconDrawable(app: AppInfo?): Drawable? {
     if (app == null) return null
     val deviceDensityDpi = Math.round(density * DisplayMetrics.DENSITY_DEFAULT)
     val targetDensity = Math.min(deviceDensityDpi * 2, DisplayMetrics.DENSITY_XXXHIGH)
-    if (app.ri != null) {
-        val ai: ActivityInfo? = app.ri.activityInfo
+    val ri = app.ri
+    if (ri != null) {
+        val ai: ActivityInfo? = ri.activityInfo
         if (ai != null) {
             val iconRes = ai.getIconResource()
             if (iconRes != 0) {
@@ -84,7 +85,7 @@ internal fun LauncherActivity.resolveIconDrawable(app: AppInfo?): Drawable? {
             }
         }
         try {
-            return app.ri.loadIcon(pm)
+            return ri.loadIcon(pm)
         } catch (_: RuntimeException) {
             return null
         }
@@ -104,8 +105,9 @@ internal fun LauncherActivity.resolveIconDrawable(app: AppInfo?): Drawable? {
 internal fun LauncherActivity.resolveBannerDrawable(app: AppInfo?): Drawable? {
     if (app == null) return null
     try {
-        if (app.ri != null && app.ri.activityInfo != null) {
-            val b = app.ri.activityInfo.loadBanner(pm)
+        val info = app.ri?.activityInfo
+        if (info != null) {
+            val b = info.loadBanner(pm)
             if (b != null) return b
         }
     } catch (_: RuntimeException) {
@@ -125,22 +127,22 @@ internal fun LauncherActivity.loadBannerBlocking(app: AppInfo?): Bitmap? {
     val h = bannerHpx
     val corner = tileCornerPx
     if (app.tvInputId != null) {
-        return generateInputTile(w, h, corner, app.label, density)
+        return IconRenderer.generateInputTile(w, h, corner, app.label, density)
     }
     val banner = resolveBannerDrawable(app)
     if (banner != null) {
-        val b = processBannerArt(banner, w, h, corner)
+        val b = IconRenderer.processBannerArt(banner, w, h, corner)
         if (b != null) return b
     }
     val icon = resolveIconDrawable(app)
-    return generateBannerTile(icon, w, h, corner)
+    return IconRenderer.generateBannerTile(icon, w, h, corner)
 }
 
 internal fun LauncherActivity.preWarmBanner(app: AppInfo) {
     if (bannerCache == null) return
     val key = app.packageName
     if (bannerCache.get(key) != null || bannerInflight.containsKey(key)) return
-    val waiters: List<IconTarget> = ArrayList(2)
+    val waiters: MutableList<IconTarget> = ArrayList(2)
     bannerInflight.put(key, waiters)
     try {
         iconExecutor.execute {

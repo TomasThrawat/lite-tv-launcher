@@ -15,7 +15,6 @@ import android.view.View
 import android.widget.FrameLayout
 import java.util.ArrayList
 import java.util.Collections
-import java.util.List
 import java.util.concurrent.RejectedExecutionException
 
 internal fun LauncherActivity.loadApps() {
@@ -34,7 +33,7 @@ internal fun LauncherActivity.loadApps() {
         if (ok && !appList.isEmpty()) {
             val s = shelf
             if (s != null) {
-                s.focusedIndex = prefs.getInt(KEY_SCROLL_IDX, 0)
+                s.focusedIndex = prefs.getInt(LauncherActivity.KEY_SCROLL_IDX, 0)
                 applyShelfApps(s, false)
             }
         } else {
@@ -47,7 +46,7 @@ internal fun LauncherActivity.loadApps() {
 
     try {
         appExecutor.execute {
-            val fresh: List<AppInfo>
+            val fresh: MutableList<AppInfo>
             try {
                 fresh = queryApps()
                 applyStoredOrder(fresh)
@@ -205,9 +204,9 @@ internal fun LauncherActivity.countVisible(list: List<AppInfo>?): Int {
 internal fun LauncherActivity.rebuildOpenChipStripsAfterReconcile() {
     val ko = keymapOverlay
     if (ko == null || ko.getVisibility() != View.VISIBLE) return
-    if (keymapMode == KEYMAP_MODE_PICKER) {
+    if (keymapMode == LauncherActivity.KEYMAP_MODE_PICKER) {
         rebuildPickerChips()
-        keymapPickerBuiltSize = appList.size()
+        keymapPickerBuiltSize = appList.size
         keymapPickerLastIdx = -1
         val ps = keymapPickerStrip
         if (ps != null) {
@@ -216,7 +215,7 @@ internal fun LauncherActivity.rebuildOpenChipStripsAfterReconcile() {
             if (keymapPickerIdx < 0) keymapPickerIdx = 0
         }
         refreshKeymapPicker()
-    } else if (keymapMode == KEYMAP_MODE_HIDE) {
+    } else if (keymapMode == LauncherActivity.KEYMAP_MODE_HIDE) {
         buildHideChips()
         keymapHideLastIdx = -1
         val n = hideListApps.size
@@ -225,7 +224,7 @@ internal fun LauncherActivity.rebuildOpenChipStripsAfterReconcile() {
     }
 }
 
-internal fun LauncherActivity.queryApps(): List<AppInfo> {
+internal fun LauncherActivity.queryApps(): MutableList<AppInfo> {
     val self = packageName
     val seen = ArraySet<String>()
     val out = ArrayList<AppInfo>()
@@ -260,7 +259,7 @@ internal fun LauncherActivity.addApps(
     list: List<ResolveInfo>?,
     self: String,
     seen: ArraySet<String>,
-    out: List<AppInfo>
+    out: MutableList<AppInfo>
 ) {
     if (list == null) return
     for (ri in list) {
@@ -269,11 +268,10 @@ internal fun LauncherActivity.addApps(
         if (ai.packageName.equals(self)) continue
         if (!seen.add(ai.packageName)) continue
 
-        val rawLabel: CharSequence?
-        try {
-            rawLabel = ri.loadLabel(pm)
+        val rawLabel: CharSequence? = try {
+            ri.loadLabel(pm)
         } catch (_: Throwable) {
-            rawLabel = null
+            null
         }
         val label = rawLabel?.toString() ?: ai.packageName
         out.add(
