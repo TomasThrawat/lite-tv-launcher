@@ -30,12 +30,22 @@ jobs:
             echo "::notice title=Release APK size::${GITHUB_REF_NAME}: ${bytes} bytes"
           done
       - uses: actions/upload-artifact@v4
+        with:
+          name: release-apk
+          path: app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-test-apk
+          path: app/build/outputs/apk/androidTest/debug/*.apk
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: apks-and-reports
-          path: |
-            app/build/outputs/apk
-            app/build/reports
+          name: reports
+          path: app/build/reports
 
   baseline-size:
     if: github.ref_name != 'main'
