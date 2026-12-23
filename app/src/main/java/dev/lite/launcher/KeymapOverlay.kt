@@ -253,7 +253,7 @@ internal fun LauncherActivity.showKeymapOverlay() {
     card.setAlpha(0f)
     card.setScaleX(0.94f)
     card.setScaleY(0.86f)
-    card.setTranslationY(-dp(6))
+    card.translationY = -dp(6).toFloat()
     card.post {
         if (card != this@showKeymapOverlay.keymapCard) return@post
         card.setPivotX(card.getWidth().toFloat())
