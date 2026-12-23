@@ -107,7 +107,7 @@ internal fun LauncherActivity.rebuildSettingsColumn() {
         row.background = rowBg
 
         val label = TextView(this)
-        label.setText(settingsRowLabelRes(rowId))
+        label.setText(LauncherActivity.settingsRowLabelRes(rowId))
         label.setTextColor(0xCCFFFFFF.toInt())
         label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13f)
         label.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -151,7 +151,7 @@ internal fun LauncherActivity.showSettingsPanel() {
     ensureOverlayBackdropVisible()
 
     rebuildSettingsColumn()
-    settingsSelectedRow = mainRowIndex(pendingSettingsCursor)
+    settingsSelectedRow = LauncherActivity.mainRowIndex(pendingSettingsCursor)
     pendingSettingsCursor = LauncherActivity.SR_HIDE_APPS
     refreshSettingsRows()
 
@@ -265,7 +265,7 @@ internal fun LauncherActivity.handleSettingsKey(kc: Int): Boolean {
             return true
         }
     }
-    if (KeymapOverlay.isLetThroughKey(kc)) return false
+    if (isLetThroughKey(kc)) return false
     return true
 }
 
@@ -282,14 +282,14 @@ internal fun LauncherActivity.activateSettingsRowId(rowId: Int) {
             keymapOpenedFromSettings = true
             hideManagerSkipSlotsOnExit = true
             hideSettingsPanel()
-            KeymapOverlay.showKeymapOverlay(this)
-            KeymapOverlay.enterHideManager(this)
+            showKeymapOverlay(this)
+            enterHideManager(this)
         }
         LauncherActivity.SR_KEYMAP -> {
             pendingSettingsCursor = LauncherActivity.SR_KEYMAP
             keymapOpenedFromSettings = true
             hideSettingsPanel()
-            KeymapOverlay.showKeymapOverlay(this)
+            showKeymapOverlay(this)
         }
         LauncherActivity.SR_SYSTEM -> {
             hideSettingsPanel()

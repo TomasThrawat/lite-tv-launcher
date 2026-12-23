@@ -24,7 +24,7 @@ internal fun LauncherActivity.ensureMenuOverlay() {
             return true
         }
     }
-    val menuLp = FrameLayout.LayoutParams(WRAP, WRAP)
+    val menuLp = FrameLayout.LayoutParams(LauncherActivity.WRAP, LauncherActivity.WRAP)
     menuLp.gravity = Gravity.TOP or Gravity.START
     menuOverlay!!.layoutParams = menuLp
     menuOverlay!!.visibility = View.GONE
@@ -121,18 +121,18 @@ internal fun LauncherActivity.ensureMenuOverlay() {
         if (h != null) h.onMenuMove()
     }
 
-    val itemLp = android.widget.LinearLayout.LayoutParams(dp(140), WRAP)
+    val itemLp = android.widget.LinearLayout.LayoutParams(dp(140), LauncherActivity.WRAP)
     itemLp.bottomMargin = dp(2)
-    val itemLp0 = android.widget.LinearLayout.LayoutParams(dp(140), WRAP)
+    val itemLp0 = android.widget.LinearLayout.LayoutParams(dp(140), LauncherActivity.WRAP)
     itemLp0.bottomMargin = dp(2)
     menuCol.addView(menuHide, itemLp0)
     menuCol.addView(menuUninstall, itemLp)
-    val itemLp2 = android.widget.LinearLayout.LayoutParams(dp(140), WRAP)
+    val itemLp2 = android.widget.LinearLayout.LayoutParams(dp(140), LauncherActivity.WRAP)
     itemLp2.bottomMargin = dp(2)
     menuCol.addView(menuAppInfo, itemLp2)
-    menuCol.addView(menuMove, android.widget.LinearLayout.LayoutParams(dp(140), WRAP))
+    menuCol.addView(menuMove, android.widget.LinearLayout.LayoutParams(dp(140), LauncherActivity.WRAP))
 
-    menuOverlay!!.addView(menuCol, FrameLayout.LayoutParams(WRAP, WRAP))
+    menuOverlay!!.addView(menuCol, FrameLayout.LayoutParams(LauncherActivity.WRAP, LauncherActivity.WRAP))
     r.addView(menuOverlay)
 }
 
@@ -202,7 +202,7 @@ internal fun LauncherActivity.showContextMenu(cell: View) {
             .alpha(1f)
             .scaleX(1f).scaleY(1f)
             .setDuration(130)
-            .setInterpolator(MENU_IN)
+            .setInterpolator(LauncherActivity.MENU_IN)
             .withLayer()
             .start()
     } else {
@@ -222,7 +222,7 @@ internal fun LauncherActivity.hideContextMenu() {
         .alpha(0f)
         .scaleX(0.9f).scaleY(0.9f)
         .setDuration(90)
-        .setInterpolator(MENU_OUT)
+        .setInterpolator(LauncherActivity.MENU_OUT)
         .withLayer()
         .withEndAction {
             if (fm !== menuOverlay) return@withEndAction
