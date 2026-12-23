@@ -427,7 +427,7 @@ android {
         // (pick a folder, rotate each restart or every 5â60 min; the timer
         // runs foreground-only and the instant snapshot cold-start is
         // preserved). SemVer MINOR â additive, no behaviour change when unused.
-        versionCode   = 30
+        versionCode   = 30 + (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName   = "2.2.0"
 
 
@@ -489,11 +489,27 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // Stable release key, supplied by CI secrets. Without it (forks, local
+    // builds) the release APK stays unsigned.
+    val releaseKeystore = System.getenv("RELEASE_KEYSTORE_FILE")
+    if (!releaseKeystore.isNullOrEmpty()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storeType = "pkcs12"
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = "release"
+                keyPassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isDebuggable = true
         }
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled   = true
             isShrinkResources = true
             proguardFiles(

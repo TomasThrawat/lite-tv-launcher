@@ -19,11 +19,26 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Restore release signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+            echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          fi
       - name: Run unit tests, lint, and assemble APKs
+        env:
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace --warning-mode all testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest assembleRelease
+      - name: Verify release signature
+        run: |
+          if [ -n "${RELEASE_KEYSTORE_FILE:-}" ]; then
+            "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs app/build/outputs/apk/release/*.apk
+          fi
       - name: Report release APK size
         run: |
           find app/build/outputs/apk/release -name '*.apk' -exec stat -c '%s' {} \; | while read -r bytes; do
