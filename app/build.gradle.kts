@@ -563,9 +563,7 @@ android {
     }
 }
 
-// Keep Kotlin available on compile/test classpaths so Java can resolve Kotlin
-// annotation types exposed by AndroidX test dependencies. Exclude it only from
-// production runtime classpaths; the released application remains SDK-only.
+// The app is written in Java and Kotlin, so kotlin-stdlib ships in production.
 configurations.matching {
     val n = it.name
     !n.contains("Test", ignoreCase = true) &&
@@ -575,16 +573,8 @@ configurations.matching {
     // AndroidX Core KTX is not used by this Android-SDK-only launcher.
     exclude(group = "androidx.core", module = "core-ktx")
 }
-configurations.matching {
-    val n = it.name
-    n.endsWith("RuntimeClasspath", ignoreCase = true) &&
-            !n.contains("Test", ignoreCase = true)
-}.configureEach {
-    exclude(group = "org.jetbrains.kotlin")
-}
-
 dependencies {
-    // ZERO external dependencies in the production APK â pure Android SDK only.
+    // No external dependencies in production besides kotlin-stdlib â pure Android SDK only.
 
     // Local JVM unit tests (run on the host, no emulator). Tiny, only
     // the launcher's pure-Java helpers (e.g. AppOrder) are exercised here.
@@ -603,5 +593,4 @@ dependencies {
     // ActivityScenario directly; surfacing the dep makes the test's
     // contract self-evident in this file.
     androidTestImplementation("androidx.test:core:1.7.0")
-    androidTestImplementation("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
 }
