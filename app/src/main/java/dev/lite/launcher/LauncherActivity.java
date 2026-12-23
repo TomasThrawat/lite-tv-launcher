@@ -77,10 +77,10 @@ public class LauncherActivity extends Activity {
     // screen width so exactly 6 fit per row on ANY TV (see computeTileDims()).
     // Volatile: written on the UI thread (onCreate / config change), read on
     // the icon executor inside loadBannerBlocking.
-    private volatile int        tileWpx      = 0;   // banner / cell width
-    private volatile int        bannerHpx    = 0;   // banner height (5:3)
-    private volatile int        tileCornerPx = 0;   // corner radius
-    private volatile int        cellHpx      = 0;   // cell height (banner + focused label)
+    volatile int        tileWpx      = 0;   // banner / cell width
+    volatile int        bannerHpx    = 0;   // banner height (5:3)
+    volatile int        tileCornerPx = 0;   // corner radius
+    volatile int        cellHpx      = 0;   // cell height (banner + focused label)
     /** Hide-apps vertical list: per-row height and how many rows are visible
      *  before the list scrolls (v1.5.0 redesign). */
     private static final int    HIDE_ROW_H_DP    = 36;
@@ -130,7 +130,7 @@ public class LauncherActivity extends Activity {
     // No vertical lift (saves a frame of layout work and removes a class of
     // visual jitter on slow TV ROMs). Scale is small enough to read as
     // "selected" without dominating the shelf.
-    private static final float  FOCUS_SCALE    = 1.06f;
+    static final float  FOCUS_SCALE    = 1.06f;
     // Toolbar pill (network / mapper / wallpaper) focus pop. Smaller than
     // FOCUS_SCALE because the toolbar plates are themselves smaller â at
     // 1.06Ã the pop read as too aggressive against a 40 dp box. 1.04 is
@@ -139,8 +139,8 @@ public class LauncherActivity extends Activity {
     // Bumped 130 -> 150 ms so the bounce has enough frames to be perceived
     // (at 130 ms the spring barely registered on 60 Hz panels). Still well
     // under the 200 ms threshold where animations start to feel sluggish.
-    private static final int    FOCUS_DUR_MS   = 150;
-    private static final int    UNFOCUS_DUR_MS = 100;
+    static final int    FOCUS_DUR_MS   = 150;
+    static final int    UNFOCUS_DUR_MS = 100;
     // Pull-down drawer open/close transition duration. Open and close share
     // this single value so the two feel symmetric â the close used to be
     // shorter (140 ms) and restored the home screen instantly, which read as
@@ -161,10 +161,10 @@ public class LauncherActivity extends Activity {
     //   SCROLL_EASE     â Material standard ease-in-out for shelf scrolling
     //   REORDER_EASE    â quick decelerate for the swap slide
     //   MENU_IN         â gentle overshoot-free pop-in for the context menu
-    private static final Interpolator FOCUS_EASE      = new DecelerateInterpolator(1.6f);
-    private static final Interpolator FOCUS_IN_BOUNCE = new OvershootInterpolator(2.8f);
-    private static final Interpolator SCROLL_EASE     = new PathInterpolator(0.33f, 0f, 0.2f, 1f);
-    private static final Interpolator REORDER_EASE    = new PathInterpolator(0.25f, 0.1f, 0.2f, 1f);
+    static final Interpolator FOCUS_EASE      = new DecelerateInterpolator(1.6f);
+    static final Interpolator FOCUS_IN_BOUNCE = new OvershootInterpolator(2.8f);
+    static final Interpolator SCROLL_EASE     = new PathInterpolator(0.33f, 0f, 0.2f, 1f);
+    static final Interpolator REORDER_EASE    = new PathInterpolator(0.25f, 0.1f, 0.2f, 1f);
     private static final Interpolator MENU_IN         = new PathInterpolator(0.18f, 0.7f, 0.25f, 1f);
     private static final Interpolator MENU_OUT        = new PathInterpolator(0.4f, 0f, 0.7f, 0.3f);
 
@@ -178,7 +178,7 @@ public class LauncherActivity extends Activity {
     // (the placeholder rendered before the real icon bitmap arrives). It is
     // shared across every cell; one paint per process keeps GC pressure
     // zero on the cold-start icon-flood frames.
-    private static final Paint sPhFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    static final Paint sPhFill = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     static {
         sPhFill.setStyle(Paint.Style.FILL);
@@ -197,7 +197,7 @@ public class LauncherActivity extends Activity {
     // refresh) live here.
     private final AtomicBoolean appsLoading     = new AtomicBoolean(false);
 
-    private PackageManager      pm;
+    PackageManager      pm;
     /** Single shared {@link android.content.SharedPreferences} handle.
      *  Android's {@link Context#getSharedPreferences} caches by name
      *  internally, so every repeated call returns the same instance â
@@ -233,14 +233,14 @@ public class LauncherActivity extends Activity {
     private ImageView          wallpaperBack;
     private WallpaperController wallpaperCtl;
     private TextView           clockView;
-    private View               netBtn;
+    View               netBtn;
     /** Live WiFi-connected state driving the netBtn glyph (filled when
      *  connected, outline when not). Updated by {@link #netCallback} and on
      *  resume; UI-thread only. */
     private boolean            wifiConnected = false;
     private android.net.ConnectivityManager connMgr = null;
     private android.net.ConnectivityManager.NetworkCallback netCallback = null;
-    private RingView           ringView;
+    RingView           ringView;
     private FrameLayout        root;
     private Toast              currentToast;
     /** Holds the predictive-back callback registered on Android 13+ so
@@ -318,7 +318,7 @@ public class LauncherActivity extends Activity {
      *  chip icons): tiles are a different shape, size, and source. No disk
      *  cache â tiles regenerate per process (cheap: only the visible cells
      *  are warmed), keeping the icon disk cache untouched. */
-    private volatile LruCache<String, Bitmap> bannerCache;
+    volatile LruCache<String, Bitmap> bannerCache;
     /** Disk-backed sibling of {@link #iconCache}. Wired through the
      *  {@link LruCache#create(Object)} extension point so a memory-cache
      *  miss transparently falls through to a disk read; freshly-decoded
@@ -336,8 +336,8 @@ public class LauncherActivity extends Activity {
      *  display TV-style banner tiles (see {@link #bannerCache}); this is
      *  the banner counterpart of {@link #iconInflight}. Delivers to the same
      *  {@link IconTarget} cells (their display bitmap is the banner). */
-    private final ArrayMap<String, List<IconTarget>> bannerInflight = new ArrayMap<>();
-    private final List<AppInfo> appList = new ArrayList<>();
+    final ArrayMap<String, List<IconTarget>> bannerInflight = new ArrayMap<>();
+    final List<AppInfo> appList = new ArrayList<>();
     /** Companion to {@link #appList} keyed by package name for O(1)
      *  {@link #findAppByPackage} lookups. The previous linear scan was a
      *  measurable cost inside {@link #refreshKeymapRows} (called on every
@@ -410,13 +410,13 @@ public class LauncherActivity extends Activity {
      *  drawer list (so the selector stays on the uninstalled app's slot â the
      *  app that slid into it â instead of being clamped to the last cell). -1
      *  when idle. Mirrors the in-place refocus the Hide path does directly. */
-    private int     pendingDrawerRefocus   = -1;
+    int     pendingDrawerRefocus   = -1;
     /** Package being uninstalled from the drawer, and whether it was a home-row
      *  app, so the reconcile can shrink the home row by one ONLY when the
      *  uninstall actually went through (a cancelled dialog leaves the package
      *  installed â no change). {@code null} when idle. */
-    private String  pendingUninstallPkg     = null;
-    private boolean pendingUninstallWasHome = false;
+    String  pendingUninstallPkg     = null;
+    boolean pendingUninstallWasHome = false;
     private ViewTreeObserver.OnGlobalLayoutListener focusRestoreListener;
     private final int[]    ringCellLoc      = new int[2];
     private final int[]    ringRootLoc      = new int[2];
@@ -483,7 +483,7 @@ public class LauncherActivity extends Activity {
     /** Surface that currently owns the shared reorder context menu â set on
      *  entry to reorder mode by whichever of the home shelf / app drawer is
      *  reordering. See {@link ReorderHost}. */
-    private ReorderHost        menuHost      = null;
+    ReorderHost        menuHost      = null;
     private       TextView    menuHide      = null;
     private       TextView    menuUninstall = null;
     private       TextView    menuAppInfo   = null;
@@ -580,7 +580,7 @@ public class LauncherActivity extends Activity {
     private final java.util.List<AppInfo> keymapPickerApps = new ArrayList<>();
     // Picker chip strip is rebuilt only when the underlying app list
     // changes â avoids re-allocating ~N TextViews on every overlay open.
-    private int                         keymapPickerBuiltSize = -1;
+    int                         keymapPickerBuiltSize = -1;
 
     // ââ Hide-manager state âââââââââââââââââââââââââââââââââââââââââââââââ
     // Set of packages the user has hidden from the home shelf. Read on
@@ -616,7 +616,7 @@ public class LauncherActivity extends Activity {
     private int                         keymapHideLastIdx = -1;
     // Built-row count cached so we only rebuild the toggle rows when the
     // app list size actually changes between opens.
-    private int                         keymapHideBuiltSize = -1;
+    int                         keymapHideBuiltSize = -1;
     // Set true whenever a slot row's text content (binding/label) might
     // have changed. equalizeKeymapRowWidths is expensive (7 view measures)
     // and was previously called on every UP/DOWN press â a no-op since
@@ -624,7 +624,7 @@ public class LauncherActivity extends Activity {
     // measure on the first refresh after the overlay opens, after a
     // commit from the picker, or after a package broadcast invalidates
     // the chip caches.
-    private boolean keymapRowsNeedEqualize = true;
+    boolean keymapRowsNeedEqualize = true;
     // Set true on every toggle; on overlay close we re-apply the filtered
     // list to the shelf only if anything actually changed during the
     // session (avoids a full shelf rebuild for read-only opens).
@@ -895,7 +895,7 @@ public class LauncherActivity extends Activity {
         });
     }
 
-    private void saveOrder() {
+    void saveOrder() {
         if (appList.isEmpty()) return;
         ArrayList<String> pkgs = new ArrayList<>(appList.size());
         for (int i = 0; i < appList.size(); i++) pkgs.add(appList.get(i).packageName);
@@ -1028,7 +1028,7 @@ public class LauncherActivity extends Activity {
     /** Open the pull-down app drawer, mirroring the current order / home
      *  boundary and landing focus on the same app the user was on in the home
      *  row. No-op if the drawer is already open or there are no apps. */
-    private void openDrawer() {
+    void openDrawer() {
         AppDrawer d = drawer; RecyclingShelfView s = shelf;
         if (d == null || s == null) return;
         if (d.getVisibility() == View.VISIBLE) return;
@@ -1247,7 +1247,7 @@ public class LauncherActivity extends Activity {
      *                    false if from the home shelf.
      *  @param focusHint  the index the hidden app occupied, used to choose a
      *                    sensible neighbouring cell to refocus. */
-    private void hideApp(AppInfo app, boolean fromDrawer, int focusHint) {
+    void hideApp(AppInfo app, boolean fromDrawer, int focusHint) {
         if (app == null) return;
         // Was the hidden app sitting in the home row? Capture BEFORE mutating
         // the hidden set (focusHint is the app's index on its surface: a shelf
@@ -2100,7 +2100,7 @@ public class LauncherActivity extends Activity {
      *  call site is {@link RecyclingShelfView#enterReorderMode(int)},
      *  which is the only path that transitions the activity into a state
      *  where the overlay must be visible. */
-    private void ensureMenuOverlay() {
+    void ensureMenuOverlay() {
         if (menuOverlay != null) return;
         FrameLayout r = root;
         if (r == null) return;
@@ -2389,7 +2389,7 @@ public class LauncherActivity extends Activity {
      *  dragged item is fixed while the menu is open, so this is O(1) and
      *  stable. For a normal app this reproduces the previous hard-coded chain
      *  exactly (Hide â Uninstall â App info â Move). */
-    private int menuNavSel(int cur, int dir) {
+    int menuNavSel(int cur, int dir) {
         boolean input = (menuHost != null && menuHost.menuAppIsInput());
         int[] order = input ? MENU_ROWS_INPUT : MENU_ROWS_FULL;
         int idx = 0;
@@ -2785,1353 +2785,6 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    final class RecyclingShelfView extends ViewGroup implements ReorderHost {
-
-        private static final int BUFFER = 4;
-
-        private final ArrayList<CellView>   pool     = new ArrayList<>(8);
-        private final SparseArray<CellView> attached = new SparseArray<>();
-        private final OverScroller scroller;
-        private VelocityTracker velTracker;
-        private float lastTouchX;
-        private int   scrollX     = 0;
-        private int   totalW      = 0;
-        private int   centerX     = 0;
-        private boolean needsRefill = false;
-        // sidePad â half-stride gutter on each side of every cell (cellW + 2*sidePad = stride)
-        // edgePad â buffer kept between the focused cell and the viewport edge
-        //           when ensureVisible scrolls. Pre-computed once per shelf
-        //           instead of dp(10) / dp(48) every scroll frame & focus event.
-        private final int cellW, cellH, stride, sidePad, edgePad;
-
-        // Source of truth for what the shelf is rendering RIGHT NOW. The
-        // outer appList is the master inventory of every installed
-        // launchable app; the shelf may show a filtered subset (hide-apps
-        // feature). bindCell, fillVisible, requestFocusOnIndex, etc. all
-        // read from this list â never from the outer appList directly.
-        // Mismatching the two was the cause of the "hide app function not
-        // working" regression: setApps used to update the bookkeeping
-        // (totalW, focusedIndex) from the filtered list while bindCell
-        // still rendered apps from the unfiltered appList, so cells got
-        // counted but rendered the wrong identities.
-        private final ArrayList<AppInfo>   displayed = new ArrayList<>();
-
-        int focusedIndex = 0;
-
-        /** One-shot: when true, the next focus posted by {@link #setApps} uses
-         *  the snap (no-bounce) path. Set by {@code closeDrawer} so returning
-         *  to the home row is a calm, subtle transition rather than a spring. */
-        boolean snapNextFocus = false;
-
-        boolean reorderMode   = false;
-        int     dragIndex     = -1;
-
-        // True once the user has confirmed "Move" from the menu (OK on the
-        // Move row). Only then does LEFT/RIGHT reorder the app. Reset on every
-        // enter/exit. The menu is hidden while moving so it doesn't sit over
-        // the sliding icon.
-        boolean menuDismissedForMove = false;
-        boolean moveActive = false;   // stage 2: LEFT/RIGHT perform the move
-
-        // True while a programmatic D-pad-held navigation is being processed.
-        // Triggers two short-circuits in CellView.onFocusChange:
-        //   â¢ scale snaps to its target (no animator) â avoids the ~50 ms
-        //     thrash where each held-key event cancels the previous bounce
-        //     and leaves cells stuck at intermediate scales.
-        //   â¢ the redundant ensureVisible() is skipped â requestFocusOnIndex
-        //     already ran ensureVisibleSync().
-        // Set/cleared synchronously around requestFocus(), so it accurately
-        // tags the focus callback that fires inside requestFocus().
-        boolean fastNav = false;
-
-        // True only while setApps() is tearing down the previously-attached
-        // cells (the setVisibility(GONE) loop). Hiding a cell that currently
-        // holds real platform focus can make the platform hand focus to
-        // another still-attached cell as a side effect of that visibility
-        // change â not a real user navigation. CellView's focus listener
-        // checks this flag and no-ops entirely while it's set, so that kind
-        // of transient, platform-driven focus churn can never overwrite
-        // focusedIndex with something other than what setApps() itself
-        // decided. See setApps()'s keepIdx for the rest of the story â this
-        // is the fix for the "focus lands correctly on resume, then snaps to
-        // the last home-row cell" bug.
-        boolean rebuildingApps = false;
-
-        // Ticket counter for setApps(). Cold start can call setApps() twice
-        // in quick succession -- once from the cache fast-path, again when
-        // the background PM-scan reconcile lands -- and each call posts its
-        // own requestFocusOnIndex() for the following frame. If the FIRST
-        // call's posted work runs after the SECOND call has already replaced
-        // displayed/focusedIndex, it would briefly refocus using its own,
-        // now-stale targetIdx before the second (correct) posted call runs
-        // right behind it and corrects it -- a small, fast focus/ring
-        // flicker distinct from (and on top of) the rebuildingApps race
-        // above. Each setApps() call takes the next ticket and stamps its
-        // posted lambda with it; the lambda checks the ticket is still
-        // current before doing anything, so a superseded call's posted work
-        // is simply dropped instead of briefly acting on stale data.
-        int setAppsGen = 0;
-
-        // MENU_HIDE=3 (top), MENU_UNINSTALL=0, MENU_APP_INFO=1, MENU_MOVE=2 (bottom).
-        // Values are identifiers only â the menu's visual order (Hide, Uninstall,
-        // App Info, Move) is set by the order rows are added in ensureMenuOverlay
-        // and by the explicit UP/DOWN navigation chains, not by these ints.
-        private static final int MENU_UNINSTALL = 0;
-        private static final int MENU_APP_INFO  = 1;
-        private static final int MENU_MOVE      = 2;
-        // MENU_HIDE sits at the TOP of the context menu (above Uninstall). It
-        // hides the app from the shelf/drawer (it stays installed and remains
-        // available for remote-key shortcuts + the Manage-hidden-apps list).
-        private static final int MENU_HIDE      = 3;
-        int menuSelection = MENU_MOVE;
-
-        RecyclingShelfView(Context ctx) {
-            super(ctx);
-            // Pass SCROLL_EASE so startScroll() honours our Material-style
-            // ease-in-out curve. Fling deceleration uses the framework's
-            // own SplineOverScroller and is unaffected by this interpolator â
-            // exactly the right split: programmatic d-pad scrolls feel
-            // premium, touch-fling keeps native physics.
-            scroller = new OverScroller(ctx, SCROLL_EASE);
-            cellW   = tileWpx;
-            cellH   = cellHpx;
-            sidePad = dp(12);
-            edgePad = dp(48);
-            stride  = cellW + sidePad * 2;
-            setFocusable(false);
-            setClipChildren(false);
-            setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        }
-
-        // ââ ReorderHost (shared context menu) ââââââââââââââââââââââââââââ
-        @Override public int menuSelection() { return menuSelection; }
-        @Override public boolean menuAppIsInput() {
-            return dragIndex >= 0 && dragIndex < displayed.size()
-                    && displayed.get(dragIndex).tvInputId != null;
-        }
-        @Override public void onMenuHide() {
-            if (!reorderMode) return;
-            menuSelection = MENU_HIDE;
-            int idx = dragIndex;
-            AppInfo app = (idx >= 0 && idx < displayed.size()) ? displayed.get(idx) : null;
-            exitReorderMode(false);
-            LauncherActivity.this.hideApp(app, false, idx);
-        }
-        @Override public void onMenuUninstall() {
-            if (!reorderMode) return;
-            menuSelection = MENU_UNINSTALL;
-            CellView cv = attached.get(dragIndex);
-            if (cv != null) cv.triggerUninstall(); else exitReorderMode(false);
-        }
-        @Override public void onMenuAppInfo() {
-            if (!reorderMode) return;
-            menuSelection = MENU_APP_INFO;
-            CellView cv = attached.get(dragIndex);
-            if (cv != null) cv.triggerAppInfo(); else exitReorderMode(false);
-        }
-        @Override public void onMenuMove() {
-            if (!reorderMode) return;
-            menuSelection = MENU_MOVE;
-            LauncherActivity.this.updateMenuHighlight();
-            enterActiveMove();   // "Move" confirm â start moving (LEFT/RIGHT)
-        }
-
-        void enterReorderMode(int idx) {
-            if (reorderMode) return;
-            reorderMode   = true;
-            dragIndex     = idx;
-            menuSelection = MENU_MOVE;
-            menuDismissedForMove = false;
-            moveActive    = false;
-            LauncherActivity.this.menuHost = this;   // shelf owns the shared menu now
-            rebindAll();
-            // Lazy-init the context menu overlay on first entry. Cold start
-            // does not pay for this overlay's view-tree construction; users
-            // who never long-press a shelf cell never trigger it.
-            LauncherActivity.this.ensureMenuOverlay();
-            CellView cv = attached.get(idx); if (cv != null) LauncherActivity.this.showContextMenu(cv);
-            // rebindAll() calls cv.layout() directly â no requestLayout in flight.
-            // post() fires after the current message finishes, which is exactly when
-            // the cell's screen coordinates are stable. No global layout listener needed.
-            post(LauncherActivity.this::updateRingAfterMove);
-        }
-
-        void exitReorderMode(boolean persist) {
-            if (!reorderMode) return;
-            reorderMode = false;
-            dragIndex   = -1;
-            menuDismissedForMove = false;
-            moveActive  = false;
-            hideContextMenu();
-            if (persist) saveOrder();
-            rebindAll();
-            // rebindAll() calls requestFocus() on focusedIndex, which triggers the focus
-            // listener. Because reorderMode is already false at that point, the focus-loss
-            // branch on the OLD drag cell would hide the ring, and the focus-gain branch on
-            // the new cell would post(positionRing). To avoid the 1-frame invisible flicker,
-            // we post an explicit reposition that runs in the same message as the focus event.
-            final int idx = focusedIndex;
-            post(() -> {
-                CellView cv = attached.get(idx);
-                if (cv != null && cv.isAttachedToWindow() && cv.getWidth() > 0)
-                    LauncherActivity.this.positionRing(cv);
-            });
-        }
-
-        /** Stage-2 entry from the menu's "Move" row: hide the menu so it
-         *  doesn't sit over the sliding icon; LEFT/RIGHT now reorder the app.
-         *  OK or BACK commits. */
-        private void enterActiveMove() {
-            moveActive = true;
-            menuDismissedForMove = true;
-            hideContextMenu();
-            CellView cv = attached.get(dragIndex);
-            if (cv != null) LauncherActivity.this.positionRing(cv);
-        }
-
-        void swapWithNeighbour(int targetIdx) {
-            if (targetIdx < 0 || targetIdx >= displayed.size() || targetIdx == dragIndex) return;
-            // Capture the from/to so the post-swap slide animation knows the
-            // visual delta between each cell's old and new screen positions.
-            int oldDragIdx = dragIndex;
-            // Swap in displayed (the rendered ordering). We then mirror the
-            // swap into the master appList â but ONLY for the two AppInfo
-            // identities involved, leaving any hidden apps that sit between
-            // them in their original positions. This keeps the persisted
-            // order in sync with what the user actually rearranged without
-            // scrambling hidden-app placement.
-            AppInfo movedApp     = displayed.get(oldDragIdx);
-            AppInfo neighbourApp = displayed.get(targetIdx);
-            Collections.swap(displayed, oldDragIdx, targetIdx);
-            int aMaster = -1, bMaster = -1;
-            for (int i = 0, n = appList.size(); i < n; i++) {
-                AppInfo a = appList.get(i);
-                if      (a == movedApp)     aMaster = i;
-                else if (a == neighbourApp) bMaster = i;
-                if (aMaster >= 0 && bMaster >= 0) break;
-            }
-            if (aMaster >= 0 && bMaster >= 0 && aMaster != bMaster) {
-                Collections.swap(appList, aMaster, bMaster);
-                // Invalidate the chip-strip caches in the keymap overlay.
-                // Both strips (hide-manager + keymap picker) are built once
-                // and re-used across overlay opens; the rebuild trigger is
-                // a size-change check (keymapHideBuiltSize / keymapPickerBuiltSize
-                // == appList.size()). A reorder leaves the size unchanged
-                // â only positions move â so without this nudge a stale
-                // chip strip would survive a swap. The user-visible symptom
-                // was "I select chip showing app A, app B gets toggled":
-                // chip i still carries the OLD label / icon while
-                // toggleSelectedHide and commitKeymapPicker resolve the
-                // package via appList[i] at the new position. Same shape
-                // of invalidation the package-broadcast handler already
-                // does for install / uninstall / replace; reorder is the
-                // third class of mutation that needs the same nudge.
-                LauncherActivity.this.keymapHideBuiltSize    = -1;
-                LauncherActivity.this.keymapPickerBuiltSize  = -1;
-                LauncherActivity.this.keymapRowsNeedEqualize = true;
-            }
-            dragIndex    = targetIdx;
-            focusedIndex = dragIndex;
-            ensureVisibleSync(dragIndex);   // sync scroll â swap-slide animates cleanly off final layout
-            rebindAll();                    // bindCell â layout() â cell positions final now
-
-            // Slide animation: the cell now occupying targetIdx (showing the
-            // dragged app) appears to glide FROM its old visual position to
-            // the new one. The displaced neighbour, now at oldDragIdx, glides
-            // the opposite way. Implementation trick: rebindAll() has already
-            // placed both cells at their FINAL layout positions, so we offset
-            // them via translationX (which doesn't affect layout) and animate
-            // that offset back to zero.
-            int slidePx = (oldDragIdx - targetIdx) * stride;
-            CellView movedCell     = attached.get(targetIdx);
-            CellView neighbourCell = attached.get(oldDragIdx);
-            if (movedCell != null) {
-                movedCell.animate().cancel();
-                movedCell.setTranslationX(slidePx);
-                movedCell.animate()
-                        .translationX(0f)
-                        .setDuration(140)
-                        .setInterpolator(REORDER_EASE)
-                        // Per-frame ring track: the dragged cell carries the
-                        // selection ring, so the halo follows the slide.
-                        .setUpdateListener(anim -> {
-                            if (movedCell.isAttachedToWindow())
-                                LauncherActivity.this.positionRing(movedCell);
-                        })
-                        .start();
-            }
-            if (neighbourCell != null) {
-                neighbourCell.animate().cancel();
-                neighbourCell.setTranslationX(-slidePx);
-                neighbourCell.animate()
-                        .translationX(0f)
-                        .setDuration(140)
-                        .setInterpolator(REORDER_EASE)
-                        .setUpdateListener(null)
-                        .start();
-            }
-
-            // Once the user has actually started moving (first L/R swap),
-            // the menu hides and stays hidden for the rest of this reorder
-            // session â it would otherwise sit on top of the icon sliding
-            // into place. It reappears only on the next fresh long-press
-            // (enterReorderMode resets the flag).
-            if (!menuDismissedForMove) {
-                menuDismissedForMove = true;
-                LauncherActivity.this.hideContextMenu();
-            }
-            // Direct call â cell.mLeft is already updated by repositionAttached() above,
-            // so getLocationOnScreen() returns the correct coordinate immediately.
-            // The animation's update listener keeps it tracking through the slide.
-            LauncherActivity.this.updateRingAfterMove();
-        }
-
-        private void rebindAll() {
-            for (int i = 0; i < attached.size(); i++) {
-                int idx = attached.keyAt(i);
-                if (idx >= 0 && idx < displayed.size()) bindCell(attached.valueAt(i), idx);
-            }
-            int targetIdx = reorderMode ? dragIndex : focusedIndex;
-            CellView focused = attached.get(targetIdx);
-            if (focused != null) {
-                focused.requestFocus();
-                focused.invalidate();
-            }
-            if (reorderMode) updateMenuHighlight();
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            super.onDetachedFromWindow();
-            if (velTracker != null) { velTracker.recycle(); velTracker = null; }
-        }
-
-        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            int w = r - l;
-            if (w > 0) centerX = (totalW < w) ? (w - totalW) / 2 : dp(24);
-            if (changed || needsRefill) { needsRefill = false; fillVisible(); }
-        }
-
-        @Override protected void onMeasure(int wSpec, int hSpec) {
-            setMeasuredDimension(
-                    resolveSize(Math.max(totalW, getSuggestedMinimumWidth()), wSpec),
-                    resolveSize(cellH, hSpec));
-        }
-
-        /** The home row is a single line of spaced tiles that never overlap
-         *  one another, so the group does not need offscreen compositing to
-         *  apply alpha correctly. Returning {@code false} is what actually
-         *  fixes the return-from-drawer clip: a ViewGroup with overlapping
-         *  rendering (the default) renders into an offscreen buffer the moment
-         *  its alpha drops below 1 â and that buffer is sized to the shelf's
-         *  bounds. Since the shelf is exactly one cell tall and the focused
-         *  tile is scaled to FOCUS_SCALE, the tile's banner overflows the top
-         *  edge and the buffer shaves a thin black sliver off it for the whole
-         *  close cross-fade (the HOME button doesn't hit this because its
-         *  teardown restores alpha to 1 instantly, never an intermediate
-         *  value). With overlapping rendering off, the alpha is distributed to
-         *  each cell and composited straight into the (clipChildren=false)
-         *  root, so the scaled tile draws un-clipped. Non-overlapping children
-         *  mean the per-child alpha is visually identical to the buffered
-         *  path. */
-        @Override public boolean hasOverlappingRendering() { return false; }
-
-        void setApps(List<AppInfo> apps) {
-            final int myGen = ++setAppsGen;
-            if (reorderMode) exitReorderMode(false); // guard: don't corrupt dragIndex on list refresh
-            hideContextMenu();
-            // Capture the caller's intended focus target BEFORE any cell is
-            // torn down. This is the fix for "focus lands correctly, then
-            // snaps to the last home-row cell": a background PM-scan
-            // reconcile calls applyShelfApps -> setApps a second time while
-            // the shelf is already visible and correctly focused, and
-            // hiding the currently-focused cell in the loop below is a
-            // platform-level visibility change that CellView's own focus
-            // listener reacts to. Without rebuildingApps, that listener can
-            // overwrite focusedIndex mid-teardown with whatever the
-            // platform's focus handling did as a side effect of the GONE
-            // calls â not what the shelf actually intends. Suppressing the
-            // listener for the full teardown-and-rebuild sequence (see the
-            // extended note further down) and re-deriving the
-            // new index from keepIdx (not from focusedIndex, which the
-            // suppressed-but-still-possible churn should no longer be able
-            // to touch, but which we no longer trust as the source either)
-            // makes the outcome deterministic regardless of platform focus
-            // quirks.
-            final int keepIdx = focusedIndex;
-            rebuildingApps = true;
-            for (int i = 0; i < attached.size(); i++) {
-                CellView cv = attached.valueAt(i);
-                // Detach from any pending icon loads
-                if (cv.boundApp != null) {
-                    List<IconTarget> waiters = LauncherActivity.this.bannerInflight.get(cv.boundApp.packageName);
-                    if (waiters != null) waiters.remove(cv);
-                }
-                cv.iconBitmap = null;
-                cv.setVisibility(GONE); pool.add(cv);
-            }
-            attached.clear();
-            // rebuildingApps stays true past this point -- deliberately NOT
-            // reset here. On real hardware the platform's focus reassignment
-            // in reaction to the GONE calls above does not always land inside
-            // this synchronous loop; it can be dispatched slightly later
-            // (e.g. during the requestLayout() pass just below), which used
-            // to land AFTER rebuildingApps had already flipped back to
-            // false -- so CellView's focus listener ran un-suppressed and
-            // called positionRing() against whatever cell the platform's
-            // focus search picked (observed landing on the shelf's rightmost
-            // cell), producing a one-frame visible ring flash to the far
-            // right before the legitimate posted requestFocusOnIndex() below
-            // ran and snapped it back to the correct cell. Keeping
-            // rebuildingApps true across that entire gap and clearing it
-            // only once the posted callback is about to run closes the
-            // window completely: every focus reaction in between is
-            // suppressed, not just the ones inside this loop.
-            //
-            // Snapshot the caller's list into our own so subsequent
-            // mutations from the activity don't reach inside the shelf
-            // (the activity may rebuild appList during a package broadcast
-            // without re-calling setApps; we want stable rendering until
-            // applyShelfApps is invoked again).
-            displayed.clear();
-            if (apps != null && !apps.isEmpty()) displayed.addAll(apps);
-            if (displayed.isEmpty()) { focusedIndex = 0; scrollX = 0; }
-            else                     focusedIndex = Math.min(keepIdx, displayed.size() - 1);
-            totalW = displayed.size() * stride; centerX = 0; needsRefill = true;
-            requestLayout();
-            for (AppInfo app : displayed) preWarmBanner(app);
-            final int targetIdx = focusedIndex;
-            final boolean snap = snapNextFocus; snapNextFocus = false;
-            post(() -> {
-                // A newer setApps() has since started and posted its own,
-                // fresher callback -- that one is the authoritative answer
-                // now, not this one. Leave rebuildingApps alone too: it's
-                // either already false (the newer call's own callback beat
-                // us here) or the newer call is still mid-teardown and will
-                // clear it itself when its turn comes.
-                if (myGen != setAppsGen) return;
-                // Only now is it safe to let the focus listener run normally
-                // again -- requestFocusOnIndex() below is about to make the
-                // real, authoritative focus call, so any stray platform
-                // reassignment that happened while we were torn down has
-                // already been superseded by the time this runs.
-                rebuildingApps = false;
-                requestFocusOnIndex(targetIdx, snap);
-            });
-        }
-
-        void requestFocusOnIndex(int idx) { requestFocusOnIndex(idx, false); }
-
-        /** Last visible-cell index, or 0 if the shelf is empty. Callers
-         *  that want to jump to "the rightmost shelf cell" should use this
-         *  instead of {@code appList.size() - 1} so the hide-apps filter
-         *  is respected (otherwise an UP-from-toolbar can land focus on a
-         *  hidden index past the end of the rendered cells, which the
-         *  shelf then has to clamp â visible as a brief mis-positioned
-         *  ring before snap-back). */
-        int lastIndex() { return displayed.isEmpty() ? 0 : displayed.size() - 1; }
-
-        /** Re-decode and re-deliver the banner tile for any on-screen cell
-         *  bound to {@code pkg}. Called from the loadApps reconcile after a
-         *  package replace/update so the updated app's new banner appears
-         *  immediately instead of waiting for the cell to recycle. The caller
-         *  evicts the bannerCache entry first, so {@code loadBannerAsync}
-         *  re-decodes from the freshly-grafted ResolveInfo. UI-thread only. */
-        void refreshBanner(String pkg) {
-            if (pkg == null) return;
-            for (int i = 0; i < attached.size(); i++) {
-                CellView cv = attached.valueAt(i);
-                if (cv != null && cv.boundApp != null
-                        && pkg.equals(cv.boundApp.packageName)) {
-                    cv.iconBitmap = null;
-                    cv.invalidate();
-                    LauncherActivity.this.loadBannerAsync(cv.boundApp, cv);
-                }
-            }
-        }
-
-        /** Programmatic focus jump.
-         *  @param snap  true â no smooth-scroll animation. Used for held
-         *               D-pad navigation (key-repeat) so fast-scroll feels
-         *               actually fast â the smooth path was queueing
-         *               120-240 ms tweens that each cancelled the previous.
-         *
-         *  Boundary behaviour:
-         *    â¢ snap = false (single press) â CYCLIC. Stepping past the last
-         *      cell wraps to the first and vice versa.
-         *    â¢ snap = true (held key) â CLAMP at first / last. Cyclic wrap
-         *      mid-key-repeat would teleport the shelf under the user's
-         *      fingers, which reads as "fast scroll is broken". Clamping
-         *      gives a stable edge for fast nav. Releasing and pressing
-         *      again gets the cyclic single-press behaviour back.
-         *
-         *  Wrap-around mechanics (the part that used to land focus on the
-         *  wrong cell â "third app from left" / "second from right"):
-         *    A wrap is a giant scroll jump. ensureVisibleSync runs
-         *    doScrollTo, which inside fillVisible recycles the currently-
-         *    focused cell via setVisibility(GONE). That synchronously
-         *    transfers focus to a still-attached intermediate cell, whose
-         *    onFocusChange listener kicks off its own ensureVisible â
-         *    smoothScrollTo back toward where it sits. By the time we
-         *    finally cv.requestFocus() on the wrap target, the destination
-         *    smoothScrollTo(0) short-circuits with dx==0 and never aborts
-         *    the competing animation â so the shelf glides past the target
-         *    and focus settles 2-3 cells in.
-         *
-         *    Fix: keep fastNav=true through the entire wrap path so every
-         *    intermediate focus event short-circuits the listener's
-         *    ensureVisible. The destination cell is then focused cleanly
-         *    and we run a manual focus-bounce so wrap navigation still has
-         *    its visual cue (the bounce that previously rode on the focus
-         *    listener path). */
-        void requestFocusOnIndex(int idx, boolean snap) {
-            if (displayed.isEmpty()) return;
-            int sz = displayed.size();
-            boolean wrapped = false;
-            if (snap) {
-                // Held D-pad â clamp.
-                if (idx < 0)   idx = 0;
-                if (idx >= sz) idx = sz - 1;
-            } else {
-                // Single press â cyclic wrap.
-                if      (idx < 0)   { idx = sz - 1; wrapped = true; }
-                else if (idx >= sz) { idx = 0;      wrapped = true; }
-            }
-            focusedIndex = idx;
-            // Cancel any in-flight fling to prevent scroll fighting
-            scroller.abortAnimation();
-
-            // bigJump = any path where the destination is far enough that
-            // fillVisible will recycle the currently-focused cell. Both
-            // wrap and held-key paths qualify; only the smooth single-step
-            // press is safe to leave the focus listener unguarded.
-            boolean bigJump = snap || wrapped;
-
-            boolean prevFast = fastNav;
-            if (bigJump) fastNav = true;
-            try {
-                if (bigJump) ensureVisibleSync(idx);
-                else         ensureVisible(idx);
-                // Force fillVisible after scroll to ensure the cell exists
-                fillVisible();
-                CellView cv = attached.get(idx);
-                if (cv != null) {
-                    cv.requestFocus();
-                    forceRingAndLabelSync(cv);
-                } else {
-                    // Cell not yet attached â post a retry after layout.
-                    final int target = idx;
-                    final boolean fastDeferred = bigJump;
-                    post(() -> {
-                        fillVisible();
-                        CellView cv2 = attached.get(target);
-                        if (cv2 != null) {
-                            boolean p = fastNav;
-                            fastNav = fastDeferred;
-                            try { cv2.requestFocus(); }
-                            finally { fastNav = p; }
-                            forceRingAndLabelSync(cv2);
-                        }
-                    });
-                }
-            } finally {
-                fastNav = prevFast;
-            }
-
-            // Wrap deserves the focus bounce so the user clearly perceives
-            // they jumped to the other end. Held-key (snap) skips it â fast
-            // nav wants a calm visual. Bounce is run manually because the
-            // bigJump path suppressed the focus-listener animator.
-            if (wrapped) {
-                CellView cvBounce = attached.get(idx);
-                if (cvBounce != null && cvBounce.isFocused()) {
-                    cvBounce.animate().cancel();
-                    cvBounce.setScaleX(1f); cvBounce.setScaleY(1f);
-                    // Re-anchor the ring to the now-scale-1 cell BEFORE the
-                    // animation starts. Without this, the previous fastNav
-                    // positionRing call used scale=FOCUS_SCALE, so for one
-                    // frame the ring sat at the larger radius around a
-                    // shrunk cell â read as "ring jumps off" at wrap. The
-                    // animator's per-frame update listener takes over after
-                    // this first sync.
-                    LauncherActivity.this.positionRing(cvBounce);
-                    cvBounce.animate()
-                            .scaleX(FOCUS_SCALE).scaleY(FOCUS_SCALE)
-                            .setDuration(FOCUS_DUR_MS)
-                            .setInterpolator(FOCUS_IN_BOUNCE)
-                            .setUpdateListener(cvBounce.focusUpdateListener)
-                            .start();
-                }
-            }
-        }
-
-        /**
-         * Force the ring and the focused-label draw state onto {@code cv}
-         * without depending on {@code OnFocusChangeListener} firing.
-         *
-         * <p>{@link android.view.View#requestFocus()} is a no-op when the
-         * view already holds real platform focus â Android doesn't re-fire
-         * the listener for a focus grant that doesn't actually change
-         * anything. That's the normal case almost always, but cold start
-         * has a window (documented at length around {@code rebuildingApps}
-         * above) where the platform can genuinely, if transiently, hand
-         * real focus to a cell WHILE the listener is still suppressed. When
-         * that happens, the subsequent, legitimate
-         * {@code cv.requestFocus()} call here sees "already focused" and
-         * does nothing â the listener never runs a second time, so neither
-         * {@link #positionRing} nor a fresh draw pass (which is what makes
-         * {@code CellView.onDraw}'s label check re-evaluate) ever actually
-         * happens. The cell genuinely has focus the whole time â that part
-         * was never wrong â but nothing ever painted it, so the ring stays
-         * invisible and the label's fate depends on whatever unrelated
-         * redraw happens to touch that cell next (an icon finishing an
-         * async decode, for instance) rather than anything deterministic.
-         * That's why it looked random rather than tied to any one cell.
-         *
-         * <p>Calling this unconditionally after every {@code requestFocus()}
-         * call in this method closes the gap regardless of whether that
-         * call actually changed anything: {@link #positionRing} is cheap
-         * and idempotent, and {@code invalidate()} forces the redraw that
-         * makes the label check run with current state either way.
-         */
-        private void forceRingAndLabelSync(CellView cv) {
-            if (cv == null || !cv.isAttachedToWindow() || cv.getWidth() <= 0) return;
-            positionRing(cv);
-            cv.invalidate();
-        }
-
-        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-            super.onSizeChanged(w, h, ow, oh);
-            if (w > 0) centerX = (totalW < w) ? (w - totalW) / 2 : dp(24);
-            repositionAttached(); fillVisible();
-        }
-
-        private int cellLeft(int i) { return centerX + i * stride + sidePad - scrollX; }
-
-        /** Maximum legal scrollX. Includes symmetric end-padding equal to
-         *  centerX (= dp(24) when content overflows) so the LAST cell on the
-         *  right is always rendered with the same gutter as the first cell
-         *  on the left. The previous formula `totalW - getWidth()` ignored
-         *  the right gutter and clipped the trailing cell by ~dp(14) â the
-         *  "last app gets cropped on the right side" bug.
-         *
-         *  Math (overflow case, centerX = dp(24), sidePad = dp(10)):
-         *    last_right_in_world = centerX + (n-1)*stride + sidePad + cellW
-         *                        = centerX + n*stride - sidePad
-         *                        = centerX + totalW - sidePad
-         *    we want: scrollXMax + getWidth() â¥ last_right_in_world + centerX
-         *    â        scrollXMax = totalW + 2*centerX - sidePad - getWidth()
-         *
-         *  Fits-case (centerX = (w - totalW)/2): the formula evaluates to
-         *  -sidePad which clamps to 0 â no scroll allowed when content fits. */
-        private int scrollXMax() {
-            return Math.max(0, totalW + 2 * centerX - sidePad - getWidth());
-        }
-
-        private void fillVisible() {
-            int w = getWidth();
-            if (w == 0 || displayed.isEmpty()) return;
-            if (centerX == 0) centerX = (totalW < w) ? (w - totalW) / 2 : dp(24);
-            int first = Math.max(0, (scrollX - centerX) / stride - BUFFER);
-            int last  = Math.min(displayed.size() - 1, (scrollX + w - centerX) / stride + BUFFER);
-            for (int i = attached.size() - 1; i >= 0; i--) {
-                int idx = attached.keyAt(i);
-                if (idx < first || idx > last) {
-                    CellView cv = attached.valueAt(i);
-                    // Detach from any pending icon load so stale bitmap isn't delivered
-                    if (cv.boundApp != null) {
-                        List<IconTarget> waiters = LauncherActivity.this.bannerInflight.get(cv.boundApp.packageName);
-                        if (waiters != null) waiters.remove(cv);
-                    }
-                    cv.iconBitmap = null;
-                    cv.setVisibility(GONE); pool.add(cv); attached.removeAt(i);
-                }
-            }
-            for (int i = first; i <= last; i++) {
-                if (attached.get(i) != null) continue;
-                CellView cv = obtainCell(); bindCell(cv, i); attached.put(i, cv);
-            }
-        }
-
-        private CellView obtainCell() {
-            if (!pool.isEmpty()) {
-                CellView cv = pool.remove(pool.size() - 1);
-                cv.animate().cancel();          // cancel any in-flight scale animation
-                cv.animate().setUpdateListener(null).setListener(null); // drop captured lambdas before reuse
-                cv.setScaleX(1f); cv.setScaleY(1f); // reset scale before reuse
-                cv.setTranslationX(0f);         // reorder slide leftover
-                cv.setTranslationY(0f);         // safety reset (no current Y animation)
-                cv.setAlpha(1f);                // reset alpha
-                cv.iconBitmap = null;           // clear stale bitmap â prevents ghost icons
-                cv.boundApp   = null;           // clear stale binding
-                cv.boundIndex = -1;             // clear stale index
-                cv.setVisibility(VISIBLE);
-                cv.invalidate();                // force redraw with clean state
-                return cv;
-            }
-            CellView cv = new CellView(getContext()); addView(cv); return cv;
-        }
-
-        private void bindCell(CellView cv, int index) {
-            if (index < 0 || index >= displayed.size()) {
-                // Defensive: skip stale binds from a recycle path that
-                // raced an applyShelfApps() shrink. The cell's content
-                // will be re-bound on the next fillVisible.
-                return;
-            }
-            AppInfo app = displayed.get(index);
-            int left = cellLeft(index), top = (getMeasuredHeight() - cellH) / 2;
-            cv.bind(app, index);
-            cv.layout(left, top, left + cellW, top + cellH);
-            cv.invalidate();
-        }
-
-        private void repositionAttached() {
-            // Per-frame hot path during fling / programmatic scroll. We only
-            // ever change horizontal position here â sizes are fixed at
-            // bind time. Using offsetLeftAndRight (a pure mLeft/mRight
-            // mutation + parent invalidate) skips the full layout pipeline
-            // (onSizeChanged plumbing, requestLayout chains) that
-            // View.layout(l,t,r,b) triggers even when the size hasn't
-            // actually changed. Visibly reduces dropped frames during
-            // fast scrolls on cheap TV ROMs. Cells whose width/height
-            // somehow drifted (defensive â should never happen with the
-            // recycler) are repaired with a full layout call.
-            int top = (getMeasuredHeight() - cellH) / 2;
-            int bot = top + cellH;
-            for (int i = 0; i < attached.size(); i++) {
-                int idx = attached.keyAt(i); CellView cv = attached.valueAt(i);
-                int targetLeft = cellLeft(idx);
-                if (cv.getWidth() == cellW && cv.getHeight() == cellH
-                        && cv.getTop() == top) {
-                    int curLeft = cv.getLeft();
-                    if (curLeft != targetLeft) {
-                        cv.offsetLeftAndRight(targetLeft - curLeft);
-                    }
-                } else {
-                    cv.layout(targetLeft, top, targetLeft + cellW, bot);
-                }
-            }
-        }
-
-        private void doScrollTo(int x) {
-            int max = scrollXMax();
-            int newX = Math.max(0, Math.min(x, max));
-            if (newX == scrollX) return; // no-op avoids redundant work
-            scrollX = newX;
-            repositionAttached(); fillVisible();
-            // Keep ring tracking the focused cell during programmatic scrolls
-            if (!reorderMode) {
-                CellView fc = attached.get(focusedIndex);
-                if (fc != null && fc.isFocused()) LauncherActivity.this.positionRing(fc);
-            }
-        }
-
-        /** Smooth animated scroll. Used for d-pad navigation so the shelf
-         *  glides between positions instead of snapping. The OverScroller's
-         *  computeScrollOffset path delivers per-frame updates which we route
-         *  through doScrollTo, so the ring naturally tracks the moving cells. */
-        private void smoothScrollTo(int x) {
-            int max = scrollXMax();
-            int target = Math.max(0, Math.min(x, max));
-            int dx = target - scrollX;
-            // Always abort any in-flight scroll first, even on a no-op call.
-            // Otherwise a stale animation from earlier could keep gliding
-            // under us â the focus-listener path used to call this with
-            // dx==0 right after a wrap and the early-return left a leftover
-            // scroller alive, which is exactly how the cyclic-wrap focus
-            // landed several cells past the edge.
-            scroller.abortAnimation();
-            if (dx == 0) return;
-            // Duration scales gently with distance â short hops feel snappy
-            // (90 ms) while long jumps still complete in under ~190 ms so
-            // they never feel sluggish. Held D-pad bypasses this path
-            // entirely (snap mode) for true fast scroll.
-            int dist = Math.abs(dx);
-            int dur  = Math.max(90, Math.min(190, 90 + dist / 8));
-            scroller.startScroll(scrollX, 0, dx, 0, dur);
-            postInvalidateOnAnimation();
-        }
-
-        private void ensureVisible(int idx) {
-            int left = centerX + idx * stride + sidePad, right = left + cellW;
-            // Use animated scroll for d-pad navigation so the shelf glides
-            // smoothly. Touch fling continues to use the scroller's own path
-            // via onTouchEvent, and cell-attachment scrolls during reorder
-            // use doScrollTo synchronously to avoid mid-swap visual races.
-            if      (left  - edgePad < scrollX)               smoothScrollTo(Math.max(0, left - edgePad));
-            else if (right + edgePad > scrollX + getWidth())  smoothScrollTo(right + edgePad - getWidth());
-        }
-
-        /** Synchronous variant used by reorder flow â there we need the cells
-         *  laid out at their final positions BEFORE running the swap-slide
-         *  animation, so we can't tolerate an in-flight scroll animation. */
-        private void ensureVisibleSync(int idx) {
-            int left = centerX + idx * stride + sidePad, right = left + cellW;
-            if      (left  - edgePad < scrollX)               doScrollTo(Math.max(0, left - edgePad));
-            else if (right + edgePad > scrollX + getWidth())  doScrollTo(right + edgePad - getWidth());
-        }
-
-        // True from ACTION_DOWN until the fling settles. While set, the ring is
-        // hidden and focus changes are suppressed. Snapping to the centermost
-        // visible cell happens once the scroller fully stops, which restores
-        // the ring on the destination cell in a single frame.
-        private boolean touchScrolling = false;
-
-        @Override public void computeScroll() {
-            if (scroller.computeScrollOffset()) {
-                doScrollTo(scroller.getCurrX());
-                postInvalidateOnAnimation();
-            } else if (touchScrolling) {
-                // Fling has settled. Snap focus to the cell whose centre is
-                // closest to the viewport centre â that's the natural target
-                // for touch-scroll on a horizontal carousel.
-                touchScrolling = false;
-                snapFocusToVisibleCenter();
-            }
-        }
-
-        /** Finds the attached cell whose centre is closest to the viewport
-         *  centre and gives it focus. Called only after a touch fling settles. */
-        private void snapFocusToVisibleCenter() {
-            int w = getWidth();
-            if (w <= 0 || displayed.isEmpty()) return;
-            int viewportCenterX = scrollX + w / 2;
-            int bestIdx = focusedIndex;
-            int bestDist = Integer.MAX_VALUE;
-            // Use the precomputed sidePad (== dp(10) at construction) instead
-            // of calling dp(10) per iteration â same value, no per-loop math.
-            int halfCellW = cellW / 2;
-            for (int i = 0; i < attached.size(); i++) {
-                int idx = attached.keyAt(i);
-                int cellCenter = centerX + idx * stride + sidePad + halfCellW;
-                int dist = Math.abs(cellCenter - viewportCenterX);
-                if (dist < bestDist) { bestDist = dist; bestIdx = idx; }
-            }
-            if (bestIdx != focusedIndex) {
-                requestFocusOnIndex(bestIdx);
-                return;
-            }
-            // Same cell â make sure focus and ring are restored.
-            CellView cv = attached.get(bestIdx);
-            if (cv == null || !cv.isAttachedToWindow() || cv.getWidth() <= 0) {
-                requestFocusOnIndex(bestIdx);
-                return;
-            }
-            if (!cv.isFocused()) cv.requestFocus();
-            LauncherActivity.this.positionRing(cv);
-        }
-
-        @Override public boolean onTouchEvent(MotionEvent ev) {
-            if (velTracker == null) velTracker = VelocityTracker.obtain();
-            velTracker.addMovement(ev);
-            switch (ev.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    scroller.abortAnimation();
-                    lastTouchX = ev.getX();
-                    touchScrolling = true;
-                    // Hide the ring immediately â during a touch drag the
-                    // ring shouldn't track the originally-focused cell as it
-                    // scrolls off; that produced a "ghost ring slides off the
-                    // edge" artefact and made the icons appear to overlap as
-                    // their selection halo dragged across them.
-                    RingView rvDown = ringView;
-                    if (rvDown != null) rvDown.setVisibility(View.INVISIBLE);
-                    break;
-                case MotionEvent.ACTION_MOVE:
-                    float dx = lastTouchX - ev.getX(); lastTouchX = ev.getX();
-                    doScrollTo(scrollX + (int) dx); break;
-                case MotionEvent.ACTION_UP:
-                    velTracker.computeCurrentVelocity(1000);
-                    int vx = (int) velTracker.getXVelocity();
-                    scroller.fling(scrollX, 0, -vx, 0,
-                            0, scrollXMax(), 0, 0);
-                    velTracker.recycle(); velTracker = null;
-                    if (scroller.isFinished()) {
-                        // Zero-velocity release: settle handler in computeScroll
-                        // won't fire because no fling animation was queued.
-                        // Snap immediately so the ring reappears.
-                        touchScrolling = false;
-                        snapFocusToVisibleCenter();
-                    } else {
-                        postInvalidateOnAnimation();
-                    }
-                    break;
-                case MotionEvent.ACTION_CANCEL:
-                    scroller.abortAnimation();
-                    velTracker.recycle(); velTracker = null;
-                    touchScrolling = false;
-                    snapFocusToVisibleCenter();
-                    break;
-            }
-            return true;
-        }
-
-        // ââ CellView ââââââââââââââââââââââââââââââââââââââââââââââââââââââââââ
-
-        final class CellView extends View implements IconTarget {
-
-            Bitmap  iconBitmap;
-            AppInfo boundApp;
-            int     boundIndex;
-            private long    centerKeyDownAt      = 0;
-            private boolean longPressArmed       = false;
-            private boolean longPressFired       = false;
-            // Set true when reorderMode is entered via key long-press so that the
-            // continued key-repeat (and KEY_UP) don't immediately confirm/exit.
-            private boolean suppressCenterUntilUp = false;
-
-            private final Paint   phRing;
-            private final Paint   labelPaint;
-            private final Paint   iconPaint;
-            private final TextPaint labelTp;
-            private final int     bannerW;
-            private final int     bannerH;
-            private final float   bannerCorner;
-            private final float   phStroke;
-            private final float   labelOffsetY;
-            private final float   labelMaxWInset;
-            private final float   icyOffset;
-            private final RectF   phRect       = new RectF();
-            private       String  labelStr     = "";
-            private       String  labelDisplay = "";
-
-            // Pre-allocated focus-tween update listener â reused across every
-            // focus animation so we don't churn a fresh lambda (with its
-            // captured CellView.this) per key press during fast nav.
-            private final android.animation.ValueAnimator.AnimatorUpdateListener focusUpdateListener =
-                    anim -> {
-                        if (isFocused() && isAttachedToWindow())
-                            positionRing(CellView.this);
-                    };
-
-            CellView(Context ctx) {
-                super(ctx);
-                bannerW        = tileWpx;
-                bannerH        = bannerHpx;
-                bannerCorner   = tileCornerPx;
-                phStroke       = dp(1);
-                labelOffsetY   = bannerH / 2f + dp(16);  // label below the banner
-                labelMaxWInset = dp(6);
-                icyOffset      = bannerH / 2f;  // banner centred at the cell top â ring aligns to this
-
-                phRing = new Paint(Paint.ANTI_ALIAS_FLAG);
-                phRing.setStyle(Paint.Style.STROKE);
-                phRing.setColor(0x55FFFFFF);
-                phRing.setStrokeWidth(phStroke);
-
-                iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-
-                labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                labelPaint.setColor(Color.WHITE);
-                labelPaint.setTextSize(dp(11));
-                labelPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-                labelPaint.setTextAlign(Paint.Align.CENTER);
-                labelPaint.setShadowLayer(dp(4), 0, dp(1), 0xCC000000);
-                labelPaint.setLetterSpacing(0.02f);
-                labelPaint.setFakeBoldText(true);                       // match the drawer: slightly heavier app name
-
-                labelTp = new TextPaint(labelPaint);
-
-                setFocusable(true); setFocusableInTouchMode(true);
-                setClickable(true); setWillNotDraw(false);
-                // Suppress platform default rectangular focus selector â our
-                // RingView handles focus indication exclusively.
-                setDefaultFocusHighlightEnabled(false);
-                setBackground(null);
-                setForeground(null);
-                setStateListAnimator(null);
-                setSoundEffectsEnabled(true);
-
-                setOnClickListener(v -> {
-                    if (boundApp == null) return;
-                    if (!reorderMode) launchApp(boundApp, v);
-                    // In reorder mode clicks are consumed but do nothing â menu buttons handle confirm/cancel
-                });
-
-                setOnLongClickListener(v -> {
-                    if (boundApp == null || reorderMode) return true;
-                    enterReorderMode(boundIndex);
-                    return true;
-                });
-
-                setOnFocusChangeListener((v, f) -> {
-                    // setApps() hides the old cells one by one while rebuilding
-                    // the shelf; if one of them currently holds real focus, that
-                    // visibility change is itself capable of moving platform
-                    // focus around as a side effect. That's not a real user
-                    // navigation â ignore it entirely (including the focusedIndex
-                    // bookkeeping below) so it can never race with setApps()'s
-                    // own, authoritative focus decision. See rebuildingApps.
-                    if (rebuildingApps) return;
-                    if (!reorderMode) {
-                        animate().cancel();
-                        if (fastNav) {
-                            // Held D-pad nav â snap scale, skip animator entirely.
-                            // Without this, every key-repeat press fires a focus
-                            // animation that's cancelled ~50 ms later by the next
-                            // press, which both thrashes ViewPropertyAnimator and
-                            // leaves cells stuck at intermediate scales when the
-                            // hold ends. Snap-scale gives a clean, instant fast-
-                            // scroll feel that matches the synced shelf scroll.
-                            setScaleX(f ? FOCUS_SCALE : 1f);
-                            setScaleY(f ? FOCUS_SCALE : 1f);
-                            if (f && isAttachedToWindow() && getWidth() > 0)
-                                positionRing(CellView.this);
-                        } else if (f) {
-                            // Subtle bouncy focus-IN: OvershootInterpolator(2.8)
-                            // ticks the cell ~7-8 % past FOCUS_SCALE then settles.
-                            // Reads as a tiny "tap" of life on selection without
-                            // dominating the shelf or stressing slow GPUs.
-                            // The reused focusUpdateListener keeps the RingView
-                            // in lockstep with the cell every frame â and being
-                            // pre-allocated, avoids per-focus lambda churn.
-                            animate().scaleX(FOCUS_SCALE).scaleY(FOCUS_SCALE)
-                                     .setDuration(FOCUS_DUR_MS)
-                                     .setInterpolator(FOCUS_IN_BOUNCE)
-                                     .setUpdateListener(focusUpdateListener)
-                                     .start();
-                        } else {
-                            // Plain decelerate shrink on focus-out â no bounce,
-                            // matches Material spec for de-selection. Clear the
-                            // update listener so the lambda doesn't fire pointlessly
-                            // during the unfocus tween (it's a no-op anyway since
-                            // !isFocused, but the dispatch cost is real).
-                            animate().scaleX(1f).scaleY(1f)
-                                     .setDuration(UNFOCUS_DUR_MS)
-                                     .setInterpolator(FOCUS_EASE)
-                                     .setUpdateListener(null)
-                                     .start();
-                        }
-                    }
-                    invalidate();
-                    if (f) {
-                        focusedIndex = boundIndex;
-                        if (!reorderMode) {
-                            // Position the ring SYNCHRONOUSLY here. By the time we get
-                            // a focus-gain callback, requestFocusOnIndex has already
-                            // run ensureVisible+fillVisible+bindCell, which means
-                            // cv.layout() has been called and getLocationOnScreen()
-                            // returns the final stable coordinates. Posting the call
-                            // produced a 1-frame ring lag during fast d-pad presses
-                            // (each press hid the ring on the prior cell, so the user
-                            // saw the ring "disappear" between consecutive cells).
-                            if (isAttachedToWindow() && getWidth() > 0)
-                                positionRing(CellView.this);
-                            // Skip the smooth-scroll path during snap navigation â
-                            // requestFocusOnIndex already called ensureVisibleSync().
-                            if (!fastNav) ensureVisible(boundIndex);
-                        }
-                    }
-                    // Don't hide the ring on focus loss â the next cell to gain
-                    // focus will reposition it in the SAME frame. Hiding here
-                    // produced the "ring stutters across only a handful of apps
-                    // during fast scroll" artefact, because the brief INVISIBLE
-                    // state was visible to the user between every key press.
-                    // The ring is hidden explicitly when:
-                    //   â¢ focus leaves the shelf entirely (handled by the
-                    //     globalFocusListener on the root)
-                    //   â¢ the activity exits or the shelf is re-populated
-                    //   â¢ a touch interaction begins on the shelf
-                });
-
-                setOnKeyListener((v, kc, ev) -> {
-                    if (reorderMode) {
-                        boolean isCenterKey = kc == KeyEvent.KEYCODE_DPAD_CENTER
-                                || kc == KeyEvent.KEYCODE_ENTER
-                                || kc == KeyEvent.KEYCODE_BUTTON_A;
-
-                        // Clear the suppression latch on KEY_UP so the next press works normally.
-                        if (isCenterKey && ev.getAction() == KeyEvent.ACTION_UP) {
-                            suppressCenterUntilUp = false;
-                            return true; // consume â don't treat KEY_UP as a confirm
-                        }
-                        // Suppress repeating center-key presses until the key is fully released.
-                        if (isCenterKey && suppressCenterUntilUp) return true;
-
-                        if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
-
-                        if (moveActive) {
-                            // Stage 2 â Move confirmed: LEFT/RIGHT reorder,
-                            // OK / BACK commit.
-                            switch (kc) {
-                                case KeyEvent.KEYCODE_DPAD_LEFT:
-                                    swapWithNeighbour(dragIndex - 1); return true;
-                                case KeyEvent.KEYCODE_DPAD_RIGHT:
-                                    swapWithNeighbour(dragIndex + 1); return true;
-                                case KeyEvent.KEYCODE_DPAD_CENTER:
-                                case KeyEvent.KEYCODE_ENTER:
-                                case KeyEvent.KEYCODE_BUTTON_A:
-                                case KeyEvent.KEYCODE_BACK:
-                                    exitReorderMode(true); return true;   // commit
-                                default:
-                                    return true;   // swallow UP/DOWN â no vertical move on the shelf
-                            }
-                        }
-
-                        // Stage 1 â menu shown: UP/DOWN navigate, OK selects.
-                        switch (kc) {
-                            case KeyEvent.KEYCODE_DPAD_LEFT:
-                            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                                return true;   // no move until "Move" is confirmed
-                            case KeyEvent.KEYCODE_DPAD_UP:
-                                menuSelection = menuNavSel(menuSelection, -1); updateMenuHighlight(); return true;
-                            case KeyEvent.KEYCODE_DPAD_DOWN:
-                                menuSelection = menuNavSel(menuSelection, +1); updateMenuHighlight(); return true;
-                            case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER:
-                            case KeyEvent.KEYCODE_BUTTON_A:
-                                if      (menuSelection == MENU_UNINSTALL) triggerUninstall();
-                                else if (menuSelection == MENU_APP_INFO)  triggerAppInfo();
-                                else if (menuSelection == MENU_HIDE)      RecyclingShelfView.this.onMenuHide();
-                                else                                      enterActiveMove();   // MOVE
-                                return true;
-                            case KeyEvent.KEYCODE_BACK:
-                                exitReorderMode(false); return true;
-                            default: return false;
-                        }
-                    }
-
-                    boolean isCenterKey = kc == KeyEvent.KEYCODE_DPAD_CENTER
-                            || kc == KeyEvent.KEYCODE_ENTER
-                            || kc == KeyEvent.KEYCODE_BUTTON_A;
-
-                    if (isCenterKey) {
-                        if (ev.getAction() == KeyEvent.ACTION_DOWN) {
-                            if (ev.getRepeatCount() == 0) {
-                                centerKeyDownAt = System.currentTimeMillis();
-                                longPressArmed  = true;
-                                longPressFired  = false;
-                            } else if (longPressArmed && !longPressFired) {
-                                long held = System.currentTimeMillis() - centerKeyDownAt;
-                                if (held >= 600 && boundApp != null && !reorderMode) {
-                                    longPressFired = true;
-                                    longPressArmed = false;
-                                    centerKeyDownAt = 0;
-                                    suppressCenterUntilUp = true; // block repeat/UP from immediately exiting
-                                    enterReorderMode(boundIndex);
-                                }
-                            }
-                            return true;
-                        }
-                        if (ev.getAction() == KeyEvent.ACTION_UP) {
-                            boolean wasArmed = longPressArmed;
-                            longPressArmed  = false;
-                            longPressFired  = false;
-                            centerKeyDownAt = 0;
-                            if (wasArmed && !reorderMode) {
-                                // Play TV-style click sound on confirm. No haptics.
-                                playSoundEffect(SoundEffectConstants.CLICK);
-                                performClick();
-                            }
-                            return true;
-                        }
-                        return false;
-                    }
-
-                    if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
-                    switch (kc) {
-                        case KeyEvent.KEYCODE_DPAD_LEFT:
-                            // Snap (instant) when the key is being held down so
-                            // the user gets the fast-scroll they pressed for.
-                            // First press (repeatCount==0) still gets the smooth
-                            // glide for a polished single-step feel.
-                            requestFocusOnIndex(boundIndex - 1, ev.getRepeatCount() > 0);
-                            return true;
-                        case KeyEvent.KEYCODE_DPAD_RIGHT:
-                            requestFocusOnIndex(boundIndex + 1, ev.getRepeatCount() > 0);
-                            return true;
-                        case KeyEvent.KEYCODE_DPAD_UP:
-                            View nb = netBtn; if (nb != null) nb.requestFocus(); return true;
-                        case KeyEvent.KEYCODE_DPAD_DOWN:
-                            // v1.5.0: DOWN on a home cell pulls down the app
-                            // drawer (TV style). The drawer mirrors the
-                            // current order and lands focus on the same app.
-                            // If there are no apps to show, openDrawer no-ops
-                            // and we still consume so focus stays put (avoids
-                            // the platform "focus-blocked" beep on some ROMs).
-                            openDrawer();
-                            return true;
-                        default: return false;
-                    }
-                });
-            }
-
-            void triggerUninstall() {
-                if (boundApp == null) return;
-                if (boundApp.tvInputId != null) { exitReorderMode(false); return; }   // not for inputs
-                final AppInfo appToUninstall = boundApp;
-                final Uri pkgUri = Uri.fromParts("package", appToUninstall.packageName, null);
-
-                // Always exit reorder mode FIRST so the dialog opens cleanly
-                // and the menu doesn't linger if the user dismisses the system
-                // confirmation. The package broadcast receiver will refresh
-                // the app list automatically when the uninstall completes.
-                exitReorderMode(false);
-
-                // ACTION_DELETE is the modern, non-deprecated path and is
-                // wired up by every PackageInstaller variant (including TV
-                // ROMs running Android 14+). EXTRA_RETURN_RESULT is removed
-                // because (a) it's only honoured by the deprecated
-                // ACTION_UNINSTALL_PACKAGE entry point and (b) it caused the
-                // result code to come back as RESULT_CANCELED on successful
-                // uninstall on several TV ROMs, which masked the success.
-                Intent primary = new Intent(Intent.ACTION_DELETE, pkgUri)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (tryUninstall(primary)) { armHomeUninstall(appToUninstall); return; }
-
-                @SuppressWarnings("deprecation")
-                Intent fallback = new Intent(Intent.ACTION_UNINSTALL_PACKAGE, pkgUri)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                if (tryUninstall(fallback)) { armHomeUninstall(appToUninstall); return; }
-
-                showToast(getString(R.string.toast_cannot_uninstall, appToUninstall.label));
-            }
-
-            /** Record that a HOME-row app is being uninstalled so the
-             *  package-removed reconcile shrinks the home row by one (the
-             *  shelf only ever shows home apps, so this is always a home
-             *  uninstall). Cancel-safe: the reconcile only acts once the
-             *  package is confirmed gone. No drawer refocus â the drawer is
-             *  closed when uninstalling from the home screen. */
-            private void armHomeUninstall(AppInfo app) {
-                LauncherActivity.this.pendingUninstallPkg     = app.packageName;
-                LauncherActivity.this.pendingUninstallWasHome = true;
-                LauncherActivity.this.pendingDrawerRefocus    = -1;
-            }
-
-            /** Open the system "App info" page for the focused app.
-             *  Always exits reorder mode first so the menu doesn't linger
-             *  behind the settings activity (and so the user comes back to
-             *  a clean shelf). Falls back to a toast if no Settings app on
-             *  the device handles ACTION_APPLICATION_DETAILS_SETTINGS â that
-             *  path is well-supported but cheap-TV ROMs occasionally strip it. */
-            void triggerAppInfo() {
-                if (boundApp == null) return;
-                if (boundApp.tvInputId != null) { exitReorderMode(false); return; }   // not for inputs
-                final String pkg = boundApp.packageName;
-                exitReorderMode(false);
-                Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", pkg, null))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                try {
-                    if (i.resolveActivity(pm) != null) { startActivity(i); return; }
-                } catch (Exception ignored) {}
-                showToast(getString(R.string.toast_no_app_info));
-            }
-
-            private boolean tryUninstall(Intent intent) {
-                try {
-                    if (intent.resolveActivity(pm) == null) return false;
-                    // Plain startActivity â we don't need a result. The
-                    // PACKAGE_REMOVED broadcast triggers loadApps() reliably
-                    // across every Android version we support.
-                    startActivity(intent);
-                    return true;
-                } catch (Exception ignored) { return false; }
-            }
-
-            @Override protected void onDraw(Canvas canvas) {
-                int w = getWidth(), h = getHeight();
-                if (w <= 0 || h <= 0) return;
-
-                float cx  = w / 2f;
-                float icy = icyOffset;
-
-                boolean isDragTarget = reorderMode && boundIndex == dragIndex;
-
-                if (reorderMode && !isDragTarget) {
-                    iconPaint.setAlpha(102);
-                    drawIcon(canvas, cx, icy);
-                    iconPaint.setAlpha(255);
-                } else {
-                    drawIcon(canvas, cx, icy);
-                }
-
-                // Show label: always for focused+normal, always for drag target in reorder.
-                //
-                // The !rebuildingApps guard closes a gap the ring-position
-                // fix above doesn't: isFocused() reads real, low-level
-                // Android focus state directly, completely bypassing
-                // CellView's own OnFocusChangeListener (and therefore the
-                // rebuildingApps suppression inside it). During the
-                // teardown-and-rebuild window the platform can genuinely,
-                // if transiently, hand real focus to some other still-
-                // attached cell as a side effect of the GONE calls -- the
-                // ring correctly ignores that now, but onDraw() doesn't go
-                // through the listener at all, so isFocused() would still
-                // honestly report "yes" for whichever cell the platform
-                // picked and draw ITS label for a frame: a small, fast
-                // label flash on the wrong cell with the ring itself
-                // staying put. Suppressing the label the same way the ring
-                // is suppressed -- for the identical window, using the
-                // identical flag -- closes this the same way.
-                boolean showLabel = false; // App titles are intentionally icon-only in both launcher views.
-                if (showLabel) {
-                    float labelY = icy + labelOffsetY;
-                    if (labelY < h) canvas.drawText(labelDisplay, cx, labelY, labelPaint);
-                }
-            }
-
-            private void drawIcon(Canvas canvas, float cx, float icy) {
-                if (iconBitmap != null && !iconBitmap.isRecycled()) {
-                    float hw = iconBitmap.getWidth() / 2f, hh = iconBitmap.getHeight() / 2f;
-                    canvas.drawBitmap(iconBitmap, cx - hw, icy - hh, iconPaint);
-                } else {
-                    // Rounded-rect banner-tile placeholder.
-                    float hw = bannerW / 2f, hh = bannerH / 2f;
-                    phRect.set(cx - hw, icy - hh, cx + hw, icy + hh);
-                    canvas.drawRoundRect(phRect, bannerCorner, bannerCorner, sPhFill);
-                    float in = phStroke / 2f;
-                    phRect.set(cx - hw + in, icy - hh + in, cx + hw - in, icy + hh - in);
-                    canvas.drawRoundRect(phRect, bannerCorner, bannerCorner, phRing);
-                }
-            }
-
-
-
-            @Override public void setIconBitmap(Bitmap bmp) { iconBitmap = bmp; invalidate(); }
-
-            // ââ IconTarget ââââââââââââââââââââââââââââââââââââââââââââââ
-            @Override public String  iconTargetPackage() { return boundApp != null ? boundApp.packageName : null; }
-            @Override public boolean iconTargetVisible() { return getVisibility() == View.VISIBLE; }
-
-            void bind(AppInfo app, int index) {
-                boolean labelChanged = !app.label.equals(labelStr);
-                boundApp = app; boundIndex = index; labelStr = app.label;
-                setContentDescription(app.label);
-                if (labelChanged) {
-                    // Reuse the per-AppInfo memoised display label when one
-                    // sibling cell has already computed it. The width budget
-                    // (cell width â inset), the label text size, and the
-                    // typeface are constant for the activity's lifetime, so
-                    // the truncated string is byte-identical for every cell
-                    // that ever renders this app â only the first bind pays
-                    // the measure + (on overflow) the ellipsize allocation.
-                    // A recycled cell scrolling back onto an app it showed a
-                    // moment ago during a fling now reads the cache instead
-                    // of re-measuring + re-allocating on the scroll hot path.
-                    // {@link AppInfo#displayLabel} is cleared on a density /
-                    // font-scale change so the truncation stays correct.
-                    String disp = app.displayLabel;
-                    if (disp == null) {
-                        float maxW = bannerW - labelMaxWInset;
-                        disp = labelPaint.measureText(labelStr) > maxW
-                                ? TextUtils.ellipsize(labelStr, labelTp, maxW, TextUtils.TruncateAt.END).toString()
-                                : labelStr;
-                        app.displayLabel = disp;
-                    }
-                    labelDisplay = disp;
-                }
-                Bitmap cached = bannerCache != null ? bannerCache.get(app.packageName) : null;
-                if (cached != null) {
-                    if (cached != iconBitmap) { iconBitmap = cached; invalidate(); }
-                } else {
-                    // Icon not yet loaded â clear any stale bitmap and request load
-                    if (iconBitmap != null) { iconBitmap = null; invalidate(); }
-                    loadBannerAsync(app, this);
-                }
-            }
-        }
-    }
 
     /**
      * v1.5.0 pull-down app drawer â a vertical recycling grid that reuses the
@@ -5725,7 +4378,7 @@ public class LauncherActivity extends Activity {
      *  default transition. The scale-up is a window-animation hint â free at
      *  our end and silently ignored by ROMs that don't honour custom launch
      *  animations, so there is no performance cost or compatibility risk. */
-    private void launchApp(AppInfo app, View source) {
+    void launchApp(AppInfo app, View source) {
         final android.os.Bundle anim = launchAnimBundle(source);
         // TV-input entry: switch to the passthrough source (HDMI/AV/â¦) via
         // the system Live-TV app instead of starting an activity. Scale-up
@@ -8252,7 +6905,7 @@ public class LauncherActivity extends Activity {
         return IconRenderer.generateBannerTile(icon, w, h, corner);
     }
 
-    private void preWarmBanner(AppInfo app) {
+    void preWarmBanner(AppInfo app) {
         if (bannerCache == null) return;
         String key = app.packageName;
         if (bannerCache.get(key) != null || bannerInflight.containsKey(key)) return;
@@ -8281,7 +6934,7 @@ public class LauncherActivity extends Activity {
         } catch (java.util.concurrent.RejectedExecutionException e) { bannerInflight.remove(key); }
     }
 
-    private void loadBannerAsync(AppInfo app, IconTarget target) {
+    void loadBannerAsync(AppInfo app, IconTarget target) {
         if (bannerCache == null) return;
         String key = app.packageName;
         Bitmap cached = bannerCache.get(key);
@@ -8315,7 +6968,7 @@ public class LauncherActivity extends Activity {
         } catch (java.util.concurrent.RejectedExecutionException e) { bannerInflight.remove(key); }
     }
 
-    private void positionRing(View cell) {
+    void positionRing(View cell) {
         RingView rv = ringView; FrameLayout r = root;
         if (rv == null || r == null || !cell.isAttachedToWindow()) return;
         if (cell.getWidth() == 0) return;
@@ -8356,7 +7009,7 @@ public class LauncherActivity extends Activity {
 
     /** Synchronously repositions the ring over the drag-target cell.
      *  Must be called AFTER layout/scroll changes have been applied. */
-    private void updateRingAfterMove() {
+    void updateRingAfterMove() {
         RecyclingShelfView s = shelf;
         if (s == null || !s.reorderMode) return;
         RecyclingShelfView.CellView cv = s.attached.get(s.dragIndex);
@@ -8750,7 +7403,7 @@ public class LauncherActivity extends Activity {
         card.setLayoutParams(lp);
     }
 
-    private int dp(int v) { return Math.round(v * density); }
+    int dp(int v) { return Math.round(v * density); }
 
     /** Compute the banner-tile pixel dimensions from the current
      *  screen width so exactly 6 tiles fit per row on any TV. Called at
@@ -8794,7 +7447,7 @@ public class LauncherActivity extends Activity {
         v.setClipToOutline(true);
     }
 
-    private void showToast(String msg) {
+    void showToast(String msg) {
         if (currentToast != null) currentToast.cancel();
         currentToast = Toast.makeText(this, msg, Toast.LENGTH_SHORT);
         currentToast.show();
