@@ -135,7 +135,7 @@ public class LauncherActivity extends Activity {
     // FOCUS_SCALE because the toolbar plates are themselves smaller â at
     // 1.06Ã the pop read as too aggressive against a 40 dp box. 1.04 is
     // enough for "this is selected" without dominating the corner.
-    private static final float  BTN_FOCUS_SCALE = 1.04f;
+    static final float  BTN_FOCUS_SCALE = 1.04f;
     // Bumped 130 -> 150 ms so the bounce has enough frames to be perceived
     // (at 130 ms the spring barely registered on 60 Hz panels). Still well
     // under the 200 ms threshold where animations start to feel sluggish.
@@ -237,9 +237,9 @@ public class LauncherActivity extends Activity {
     /** Live WiFi-connected state driving the netBtn glyph (filled when
      *  connected, outline when not). Updated by {@link #netCallback} and on
      *  resume; UI-thread only. */
-    private boolean            wifiConnected = false;
-    private android.net.ConnectivityManager connMgr = null;
-    private android.net.ConnectivityManager.NetworkCallback netCallback = null;
+    boolean            wifiConnected = false;
+    android.net.ConnectivityManager connMgr = null;
+    android.net.ConnectivityManager.NetworkCallback netCallback = null;
     RingView           ringView;
     FrameLayout        root;
     private Toast              currentToast;
@@ -1411,8 +1411,8 @@ public class LauncherActivity extends Activity {
         hideSystemUI();
         startClock();
         registerTimeReceiver();
-        registerNetworkCallback();   // live WiFi-state for the netBtn glyph
-        refreshWifiState();          // pick up any change while we were away
+        Toolbar.registerNetworkCallback(this);   // live WiFi-state for the netBtn glyph
+        Toolbar.refreshWifiState(this);          // pick up any change while we were away
         // Wallpaper slideshow: resume the foreground rotation timer, and (once
         // per process) roll to a new image in "each restart" mode. Both are
         // no-ops when slideshow is off / no folder is set. Done after the
@@ -1570,7 +1570,7 @@ public class LauncherActivity extends Activity {
         uiHandler.removeCallbacksAndMessages(null);
         unregisterPkgReceiver();
         unregisterTimeReceiver();
-        unregisterNetworkCallback();
+        Toolbar.unregisterNetworkCallback(this);
         // Cancel any in-flight toast. Toast.makeText(this, ...) holds a
         // strong reference to the activity through its TN binder on older
         // ROMs; without an explicit cancel a 3.5 s "long" toast in flight
@@ -1895,7 +1895,7 @@ public class LauncherActivity extends Activity {
         shelf = new RecyclingShelfView(this);
         FrameLayout.LayoutParams shelfLp = new FrameLayout.LayoutParams(MATCH, cellHpx);
         shelfLp.gravity = Gravity.BOTTOM;
-        shelfLp.setMargins(0, 0, 0, dp(12));
+        shelfLp.setMargins(0, 0, 0, 0);
         shelf.setLayoutParams(shelfLp);
         shelf.setContentDescription(getString(R.string.cd_app_shelf));
         shelf.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -2020,7 +2020,7 @@ public class LauncherActivity extends Activity {
         // that requirement carries over cleanly from v1.3.0 â only the
         // physical pill positions and the per-pill LEFT/RIGHT/DOWN key
         // chains needed updating.
-        netBtn = buildNetBtn(BTN_SZ);
+        netBtn = Toolbar.buildNetBtn(this, BTN_SZ);
         FrameLayout.LayoutParams netLp = new FrameLayout.LayoutParams(BTN_VIEW_SZ, BTN_VIEW_SZ);
         netLp.gravity = Gravity.TOP | Gravity.END;
         netLp.topMargin = MARG_T;
@@ -2031,7 +2031,7 @@ public class LauncherActivity extends Activity {
         netBtn.setContentDescription(getString(R.string.cd_network_settings));
         root.addView(netBtn);
 
-        View mpLocal = buildMapperBtn(BTN_SZ);
+        View mpLocal = Toolbar.buildMapperBtn(this, BTN_SZ);
         mapperBtnView = mpLocal;
         FrameLayout.LayoutParams mpLp = new FrameLayout.LayoutParams(BTN_VIEW_SZ, BTN_VIEW_SZ);
         mpLp.gravity = Gravity.TOP | Gravity.END;
@@ -2100,353 +2100,21 @@ public class LauncherActivity extends Activity {
 
 
 
-    private View buildNetBtn(int sz) {
-        View v = new View(this) {
-            // WiFi status pill. The mark is a filled "slice" (sector) when WiFi
-            // is connected and an outline-only slice when it is not â a minimal,
-            // at-a-glance connectivity indicator. Short-press opens WiFi
-            // settings; long-press opens Bluetooth settings.
-            //
-            // Colour rule: no plate when idle (the mark floats over the
-            // wallpaper, whole-view alpha lowered); on focus the frosted-white
-            // plate + rim returns as the selection indicator and the mark
-            // inverts to dark.
-            private final Paint fill      = makeBtnPaint(true);
-            private final Paint stroke    = makeBtnStrokePaint();
-            private final Paint bgFocus   = makeBgFocusPaint();
-            private final Paint rim       = makeRimPaint();
-            private final RectF oval      = new RectF();
-            private final android.graphics.Path slice = new android.graphics.Path();
-            @Override protected void onDraw(Canvas c) {
-                int w = getWidth(), h = getHeight();
-                if (w <= 0 || h <= 0) return;
-                boolean focused = isFocused();
-                float scale = focused ? 1f : 0.86f;
-                float cx = w / 2f, cy = h / 2f;
-                float r = Math.min(cx, cy) * scale;
-                if (focused) {
-                    c.drawCircle(cx, cy, r, bgFocus);
-                    c.drawCircle(cx, cy, r - rim.getStrokeWidth() / 2f, rim);
-                }
-                int symbolColor = focused ? 0xFF0F0F12 : 0xFFFFFFFF;
 
-                // Slice: vertex at the bottom, a ~92Â° arc across the top,
-                // centred on straight-up (270Â°), so it reads as an upright
-                // WiFi "fan". Filled when connected, outline when not.
-                float ic   = r * 0.96f;
-                float vx   = cx;
-                float vy   = cy + ic * 0.46f;     // vertex below centre
-                float rad  = ic * 1.02f;          // arc radius from the vertex
-                float half = 46f;                 // half sweep angle
-                oval.set(vx - rad, vy - rad, vx + rad, vy + rad);
-                slice.reset();
-                slice.moveTo(vx, vy);
-                slice.arcTo(oval, 270f - half, half * 2f);
-                slice.close();
 
-                float strokeW = Math.max(dp(1), ic * 0.11f);
-                // Idle (no plate): draw a soft dark shadow first so the white
-                // mark stays visible on light / white wallpapers.
-                if (!focused) {
-                    float sh = Math.max(1f, density) * 1.5f;
-                    c.save();
-                    c.translate(0f, sh);
-                    if (wifiConnected) {
-                        fill.setColor(0x59000000);
-                        fill.setStyle(Paint.Style.FILL);
-                        c.drawPath(slice, fill);
-                    } else {
-                        stroke.setColor(0x59000000);
-                        stroke.setStyle(Paint.Style.STROKE);
-                        stroke.setStrokeWidth(strokeW);
-                        stroke.setStrokeJoin(Paint.Join.ROUND);
-                        stroke.setStrokeCap(Paint.Cap.ROUND);
-                        c.drawPath(slice, stroke);
-                    }
-                    c.restore();
-                }
 
-                if (wifiConnected) {
-                    fill.setColor(symbolColor);
-                    fill.setStyle(Paint.Style.FILL);
-                    c.drawPath(slice, fill);
-                } else {
-                    stroke.setColor(symbolColor);
-                    stroke.setStyle(Paint.Style.STROKE);
-                    stroke.setStrokeWidth(strokeW);
-                    stroke.setStrokeJoin(Paint.Join.ROUND);
-                    stroke.setStrokeCap(Paint.Cap.ROUND);
-                    c.drawPath(slice, stroke);
-                }
-            }
-        };
-        applyPillStyle(v);
-        v.setOnClickListener(view -> openNetSettings());
-        // Short-press â WiFi / network settings. (The long-press â Bluetooth
-        // shortcut was removed in v1.5.x: it was unreliable across TV ROMs â
-        // the accessory-pairing activity name varies and many boxes resolved
-        // none of them â so it read as a dead gesture. WiFi long-press is now
-        // unbound.)
-        v.setAlpha(0.6f);   // dimmed when idle; brightens to full on focus
-        v.setOnFocusChangeListener((view, f) -> {
-            view.animate().cancel();
-            view.animate().scaleX(f ? BTN_FOCUS_SCALE : 1f).scaleY(f ? BTN_FOCUS_SCALE : 1f)
-                    .alpha(f ? 1f : 0.6f)
-                    .setDuration(100).setInterpolator(FOCUS_EASE).start();
-            view.invalidate();
-        });
-        v.setOnKeyListener((view, kc, ev) -> {
-            if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
-            switch (kc) {
-                // DPAD_CENTER / ENTER / BUTTON_A intentionally NOT
-                // intercepted here. Letting them fall through preserves
-                // the platform's short-click on key UP. Long-press is
-                // unbound (see comment above) so there is no
-                // OnLongClickListener to compete with.
-                case KeyEvent.KEYCODE_DPAD_DOWN:
-                    // WiFi is the leftmost-in-cluster button now (v1.3.3
-                    // swap). Its DOWN lands on the FIRST shelf cell so
-                    // the d-pad model "below me is the cell visually
-                    // under me" stays consistent â first cell sits
-                    // furthest left, gear pill is at the right edge.
-                    RecyclingShelfView sd = shelf;
-                    if (sd != null) sd.requestFocusOnIndex(0);
-                    return true;
-                case KeyEvent.KEYCODE_DPAD_LEFT:
-                    // Leftmost in the toolbar cluster â wrap to the last
-                    // shelf cell. Symmetric with the gear's RIGHT-wraps-
-                    // to-first-shelf-cell behaviour.
-                    RecyclingShelfView sl = shelf;
-                    if (sl != null) sl.requestFocusOnIndex(sl.lastIndex());
-                    return true;
-                case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    // Gear is the only neighbour to the right.
-                    View mb = mapperBtnView;
-                    if (mb != null) { mb.requestFocus(); return true; }
-                    RecyclingShelfView sr = shelf;
-                    if (sr != null) sr.requestFocusOnIndex(0);
-                    return true;
-                default: return false;
-            }
-        });
-        return v;
-    }
 
-    /** Third toolbar pill â opens the unified settings panel (which
-     *  hosts hide-apps / button-shortcuts / wallpaper / system-settings /
-     *  show-clock toggle as a vertical row list). Matches the netBtn glass
-     *  aesthetic exactly: dark idle plate, frosted-white focused plate,
-     *  glyph inverts on focus. The icon is a gear (universal "settings"
-     *  symbol). Drawn entirely with Canvas primitives â zero new
-     *  resources.
-     *
-     *  <p>Long-press opens system Settings directly (the most common
-     *  destination from the panel). Short-press opens the panel as the
-     *  discoverable, full-menu entry point. */
-    private View buildMapperBtn(int sz) {
-        View v = new View(this) {
-            // The fill paint owns one Paint instance reused across every
-            // gear draw â no per-frame allocation. The bg / rim paints
-            // are factory-built (shared style with the rest of the
-            // toolbar pills) and untouched by drawGearGlyph.
-            private final Paint fill      = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final Paint bgFocus   = makeBgFocusPaint();
-            private final Paint rim       = makeRimPaint();
-            @Override protected void onDraw(Canvas c) {
-                int w = getWidth(), h = getHeight();
-                if (w <= 0 || h <= 0) return;
-                boolean focused = isFocused();
-                float scale = focused ? 1f : 0.86f;
-                float cx = w / 2f, cy = h / 2f;
-                float r = Math.min(cx, cy) * scale;
 
-                // Minimal look: no plate when idle â the gear floats over the
-                // wallpaper (whole-view alpha is lowered when unfocused). On
-                // focus the frosted-white plate + rim returns as the selection
-                // indicator and the gear inverts to dark.
-                if (focused) {
-                    c.drawCircle(cx, cy, r, bgFocus);
-                    c.drawCircle(cx, cy, r - rim.getStrokeWidth() / 2f, rim);
-                    ToolbarStyle.drawGearGlyph(c, cx, cy, r,
-                            ToolbarStyle.SYMBOL_FOCUSED, bgFocus.getColor(), fill);
-                } else {
-                    // Idle: a soft dark shadow first so the white cog stays
-                    // visible on light / white wallpapers, then the white cog
-                    // with a real punched-through centre (CLEAR).
-                    float sh = Math.max(1f, density) * 1.5f;
-                    ToolbarStyle.drawGearGlyph(c, cx, cy + sh, r,
-                            0x59000000, 0x59000000, fill);
-                    ToolbarStyle.drawGearGlyph(c, cx, cy, r,
-                            ToolbarStyle.SYMBOL_IDLE, 0x00000000, fill);
-                }
-            }
-        };
-        applyPillStyle(v);
-        v.setOnClickListener(view -> {
-            view.playSoundEffect(SoundEffectConstants.CLICK);
-            SettingsPanel.showSettingsPanel(this);
-        });
-        // Long-press â general system Settings. The most common
-        // destination from the panel and the muscle-memory shortcut
-        // moved over from the WiFi pill in v1.3.0. Discoverable via the
-        // standard "press and hold" gesture (TV remote: hold
-        // DPAD_CENTER; touch: long-press). The short click still opens
-        // the unified settings panel â long-press is purely an
-        // additional shortcut.
-        v.setOnLongClickListener(view -> {
-            view.playSoundEffect(SoundEffectConstants.CLICK);
-            openSystemSettings();
-            return true;
-        });
-        v.setAlpha(0.6f);   // dimmed when idle; brightens to full on focus
-        v.setOnFocusChangeListener((view, f) -> {
-            view.animate().cancel();
-            view.animate().scaleX(f ? BTN_FOCUS_SCALE : 1f).scaleY(f ? BTN_FOCUS_SCALE : 1f)
-                    .alpha(f ? 1f : 0.6f)
-                    .setDuration(100).setInterpolator(FOCUS_EASE).start();
-            view.invalidate();
-        });
-        v.setOnKeyListener((view, kc, ev) -> {
-            if (ev.getAction() != KeyEvent.ACTION_DOWN) return false;
-            switch (kc) {
-                // DPAD_CENTER / ENTER / BUTTON_A intentionally NOT
-                // intercepted â letting them fall through preserves the
-                // platform's long-press detection (which fires our
-                // OnLongClickListener after the system long-press
-                // timeout) while still triggering the short
-                // OnClickListener on key UP.
-                case KeyEvent.KEYCODE_DPAD_DOWN:
-                    // Gear is the rightmost button now (v1.3.3 swap).
-                    // Down lands on the LAST shelf cell so the d-pad
-                    // model "below me is the cell visually under me"
-                    // stays consistent â last cell sits at the right
-                    // edge, WiFi pill is one stride further left.
-                    RecyclingShelfView s = shelf;
-                    if (s != null) s.requestFocusOnIndex(s.lastIndex());
-                    return true;
-                case KeyEvent.KEYCODE_DPAD_LEFT:
-                    // WiFi is the only neighbour to the left.
-                    View nb = netBtn; if (nb != null) nb.requestFocus(); return true;
-                case KeyEvent.KEYCODE_DPAD_RIGHT:
-                    // Rightmost in the toolbar cluster â wrap to the
-                    // first shelf cell. Symmetric with the WiFi pill's
-                    // LEFT-wraps-to-last-shelf-cell behaviour.
-                    RecyclingShelfView sr = shelf;
-                    if (sr != null) sr.requestFocusOnIndex(0);
-                    return true;
-                default: return false;
-            }
-        });
-        return v;
-    }
 
-    /** Common toolbar-pill setup is centralised in {@link ToolbarStyle}.
-     *  This wrapper exists only so the button-construction call sites
-     *  (which call {@code applyPillStyle(v)} unqualified) stay tidy. The
-     *  body is a one-liner forwarding to the shared helper. */
-    private void applyPillStyle(View v) {
-        ToolbarStyle.applyPillStyle(v);
-    }
 
-    private Paint makeBtnPaint(boolean fill) {
-        return ToolbarStyle.makeBtnPaint(fill);
-    }
 
-    private Paint makeBtnStrokePaint() {
-        return ToolbarStyle.makeBtnStrokePaint();
-    }
 
-    /** Idle button background â dark glass that reads on any wallpaper. */
-    private Paint makeBgIdlePaint() {
-        return ToolbarStyle.makeBgIdlePaint();
-    }
 
-    /** Focused button background â frosted near-white that lifts the symbol
-     *  via inversion. This is the "selected pill" effect. */
-    private Paint makeBgFocusPaint() {
-        return ToolbarStyle.makeBgFocusPaint();
-    }
 
-    /** Hairline inner rim that defines the glass plate edge in any state.
-     *  Stroke width is 1 dp scaled by the activity's cached density. */
-    private Paint makeRimPaint() {
-        return ToolbarStyle.makeRimPaint(density);
-    }
 
-    private void openNetSettings() {
-        String[] actions = { Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS };
-        for (String a : actions) {
-            try { startActivity(new Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
-            catch (Exception ignored) {}
-        }
-        showToast(getString(R.string.toast_no_network_settings));
-    }
+    void postWifiRefresh() { uiHandler.post(() -> Toolbar.refreshWifiState(this)); }
 
-    /** Open the device's general system Settings. Bound to the WiFi
-     *  pill's long-press so the most-needed-second-tier shortcut is
-     *  one gesture away from the most-used first-tier shortcut. Falls
-     *  back to a toast if the device has no Settings activity (very
-     *  unusual, mostly stripped Android Auto / kiosk ROMs). */
-    void openSystemSettings() {
-        try {
-            startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception ignored) {
-            showToast(getString(R.string.toast_no_settings));
-        }
-    }
 
-    /** Register a default-network callback so the WiFi pill glyph tracks
-     *  connect / disconnect live. Idempotent. ACCESS_NETWORK_STATE (a normal
-     *  install-time permission) gates this; on a denial / stripped ROM the
-     *  try/catch leaves the glyph in its last (default outline) state. */
-    private void registerNetworkCallback() {
-        if (netCallback != null) return;
-        try {
-            connMgr = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-            if (connMgr == null) return;
-            netCallback = new android.net.ConnectivityManager.NetworkCallback() {
-                @Override public void onAvailable(android.net.Network n) { postWifiRefresh(); }
-                @Override public void onLost(android.net.Network n) { postWifiRefresh(); }
-                @Override public void onCapabilitiesChanged(
-                        android.net.Network n, android.net.NetworkCapabilities caps) { postWifiRefresh(); }
-            };
-            connMgr.registerDefaultNetworkCallback(netCallback);
-        } catch (Exception ignored) { netCallback = null; }
-    }
-
-    private void unregisterNetworkCallback() {
-        if (connMgr != null && netCallback != null) {
-            try { connMgr.unregisterNetworkCallback(netCallback); } catch (Exception ignored) { }
-        }
-        netCallback = null;
-    }
-
-    private void postWifiRefresh() { uiHandler.post(this::refreshWifiState); }
-
-    /** Recompute WiFi-connected state; repaint the pill only on a change. */
-    private void refreshWifiState() {
-        boolean c = isWifiConnected();
-        if (c != wifiConnected) {
-            wifiConnected = c;
-            View nb = netBtn;
-            if (nb != null) nb.invalidate();
-        }
-    }
-
-    private boolean isWifiConnected() {
-        try {
-            android.net.ConnectivityManager cm = (connMgr != null) ? connMgr
-                    : (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-            if (cm == null) return false;
-            android.net.Network n = cm.getActiveNetwork();
-            if (n == null) return false;
-            android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(n);
-            return caps != null
-                    && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI);
-        } catch (Exception e) {
-            return false;
-        }
-    }
 
 
 
