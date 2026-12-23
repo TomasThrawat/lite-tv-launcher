@@ -50,7 +50,7 @@ internal fun LauncherActivity.buildNetBtn(sz: Int): View {
             slice.arcTo(oval, 270f - half, half * 2f)
             slice.close()
 
-            val strokeW = maxOf(activity.dp(1), ic * 0.11f)
+            val strokeW = maxOf(activity.dp(1).toFloat(), ic * 0.11f)
             if (!focused) {
                 val sh = maxOf(1f, activity.density) * 1.5f
                 c.save()
@@ -174,7 +174,7 @@ internal fun LauncherActivity.buildMapperBtn(sz: Int): View {
     applyPillStyle(v)
     v.setOnClickListener { view ->
         view.playSoundEffect(SoundEffectConstants.CLICK)
-        SettingsPanel.showSettingsPanel(this)
+        showSettingsPanel()
     }
     v.setOnLongClickListener { view ->
         view.playSoundEffect(SoundEffectConstants.CLICK)
@@ -268,7 +268,7 @@ internal fun LauncherActivity.openSystemSettings() {
 internal fun LauncherActivity.registerNetworkCallback() {
     if (netCallback != null) return
     try {
-        connMgr = getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager?
+        connMgr = getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager?
         if (connMgr == null) return
         netCallback = object : android.net.ConnectivityManager.NetworkCallback() {
             override fun onAvailable(n: android.net.Network) {
@@ -314,7 +314,7 @@ internal fun LauncherActivity.refreshWifiState() {
 internal fun LauncherActivity.isWifiConnected(): Boolean {
     return try {
         val cm = connMgr
-            ?: getSystemService(CONNECTIVITY_SERVICE) as android.net.ConnectivityManager?
+            ?: getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager?
         if (cm == null) {
             false
         } else {
