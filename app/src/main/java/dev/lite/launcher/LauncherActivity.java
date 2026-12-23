@@ -531,11 +531,8 @@ public class LauncherActivity extends Activity {
      *  closed-captions "CC" badge) so every row has a visual indicator
      *  at the same x-position â symmetric across the slot list, no row
      *  reads as "label only" against the colour rows. v1.3.2 addition. */
-    private static final int      GLYPH_DOT       = 0;
-    private static final int      GLYPH_HAMBURGER = 1;
-    private static final int      GLYPH_CC        = 2;
     private static final int[]    SHORTCUT_GLYPHS = {
-            GLYPH_DOT, GLYPH_DOT, GLYPH_DOT, GLYPH_DOT, GLYPH_HAMBURGER, GLYPH_CC,
+            ShortcutTagView.GLYPH_DOT, ShortcutTagView.GLYPH_DOT, ShortcutTagView.GLYPH_DOT, ShortcutTagView.GLYPH_DOT, ShortcutTagView.GLYPH_HAMBURGER, ShortcutTagView.GLYPH_CC,
     };
     // Keyed by raw keycode â package name. SparseArray fits the small,
     // dense-int-key access pattern with zero autoboxing on every key press.
@@ -6658,7 +6655,7 @@ public class LauncherActivity extends Activity {
             //     legible at TV viewing distance; the dot variant scales
             //     its drawn radius to match the pre-v1.3.2 dp(7) visual
             //     diameter so colour-row symmetry is preserved.
-            ShortcutTagView tag = new ShortcutTagView(SHORTCUT_GLYPHS[i], SHORTCUT_TAGS[i]);
+            ShortcutTagView tag = new ShortcutTagView(LauncherActivity.this, SHORTCUT_GLYPHS[i], SHORTCUT_TAGS[i]);
             android.widget.LinearLayout.LayoutParams tagLp =
                     new android.widget.LinearLayout.LayoutParams(dp(11), dp(11));
             tagLp.setMarginEnd(dp(8));
@@ -8795,133 +8792,6 @@ public class LauncherActivity extends Activity {
             }
         });
         v.setClipToOutline(true);
-    }
-
-    /** Per-row indicator view for the keymap card slot list. Renders one
-     *  of three glyphs ({@link #GLYPH_DOT} colour disc, {@link
-     *  #GLYPH_HAMBURGER} 3-line menu glyph, {@link #GLYPH_CC} closed-
-     *  captions badge) at a tiny dp(11) container size, centred via
-     *  cached {@link Rect} bounds for the text variant. The {@code
-     *  selectedState} field flips the hamburger / CC colour from warm
-     *  white to near-black when the row is selected so the glyphs stay
-     *  visible against the bright frosted-white selection pill â the
-     *  v1.3.2 issue where they invisibly blended into the white pill.
-     *  Colour discs (the four colour-key rows) keep their saturated
-     *  colour in both states because red / green / yellow / blue are
-     *  visible on white anyway. v1.3.3 introduction. */
-    private final class ShortcutTagView extends View {
-        final int kind;
-        final int color;
-        private boolean selectedState = false;
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Rect ccBounds = new Rect();
-
-        ShortcutTagView(int kind, int color) {
-            super(LauncherActivity.this);
-            this.kind = kind;
-            this.color = color;
-        }
-
-        /** Update the selection state and request a redraw if it
-         *  actually changed. Cheap no-op when the row's selection state
-         *  hasn't moved (refreshKeymapRows fires on every UP/DOWN press
-         *  but the state delta is one row in / one row out â most rows
-         *  are stable). */
-        void setSelectedState(boolean s) {
-            if (s != selectedState) {
-                selectedState = s;
-                invalidate();
-            }
-        }
-
-        @Override protected void onDraw(Canvas c) {
-            drawShortcutGlyph(c, getWidth(), getHeight(), kind, color,
-                    selectedState, paint, ccBounds);
-        }
-    }
-
-    /** Draw a single keymap-card row indicator. Three rendering modes
-     *  packed behind a {@code kind} switch so all six rows share one
-     *  allocation-free {@link Paint} owned by the calling
-     *  {@link ShortcutTagView}.
-     *
-     *  <ul>
-     *    <li>{@link #GLYPH_DOT}: solid colour disc (~64 % of the
-     *        container's half-width). Stays its saturated colour in
-     *        both idle and selected states â visible on either backdrop.</li>
-     *    <li>{@link #GLYPH_HAMBURGER}: three short horizontal lines,
-     *        symmetric within ~64 % of the container so the visual
-     *        footprint matches the colour disc. Idle warm white,
-     *        selected near-black.</li>
-     *    <li>{@link #GLYPH_CC}: bold "CC" text, centred via cached
-     *        {@link Rect} text bounds for accurate visual alignment.
-     *        Same idle / selected colour rules as the hamburger.</li>
-     *  </ul>
-     *
-     *  The {@link Rect} parameter is owned by the calling View
-     *  (per-instance) and reused for {@code Paint.getTextBounds} on
-     *  the CC variant â getTextBounds allocates internally if no Rect
-     *  is supplied, so passing a cached one keeps the draw call
-     *  zero-alloc per frame. */
-    // Resolved once per process instead of inside drawShortcutGlyph's
-    // GLYPH_CC branch â Typeface.create(String, int) is not guaranteed
-    // to be a cache hit on every Android version, so re-resolving it on
-    // every redraw of the CC row (every UP/DOWN that crosses it while
-    // the keymap overlay is open) was a small avoidable allocation on
-    // an otherwise zero-alloc draw path.
-    private static final Typeface CC_GLYPH_TYPEFACE =
-            Typeface.create("sans-serif-condensed", Typeface.BOLD);
-
-    private static void drawShortcutGlyph(Canvas c, int w, int h,
-                                          int kind, int color, boolean selected,
-                                          Paint p, Rect ccBounds) {
-        if (w <= 0 || h <= 0) return;
-        float cx = w / 2f, cy = h / 2f;
-        // Glyph colour for the monochrome variants: idle warm white
-        // (matches row label idle colour), selected near-black (matches
-        // row label selected colour). Colour discs keep their full
-        // colour regardless â saturated brand colours read on either
-        // backdrop, and inverting them would be a different visual
-        // language (the dots would lose their identity).
-        final int glyphColor = selected ? 0xFF111114 : 0xCCFFFFFF;
-
-        if (kind == GLYPH_DOT) {
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(color);
-            // 0.64 fraction of the half-width keeps the visible disc
-            // at ~dp(7) inside the dp(11) container, matching the
-            // pre-v1.3.2 dot diameter.
-            c.drawCircle(cx, cy, Math.min(cx, cy) * 0.64f, p);
-        } else if (kind == GLYPH_HAMBURGER) {
-            p.setStyle(Paint.Style.STROKE);
-            p.setColor(glyphColor);
-            // Stroke + line geometry tuned so the hamburger occupies
-            // ~64 % of the container (matching the dot's visual
-            // footprint per the user's "small as symmetric to other
-            // colour icon" feedback).
-            p.setStrokeWidth(Math.max(1f, w * 0.13f));
-            p.setStrokeCap(Paint.Cap.ROUND);
-            float inset   = w * 0.18f;            // 64 % horizontal span
-            float spacing = h * 0.22f;            // ~44 % vertical span
-            c.drawLine(inset, cy - spacing, w - inset, cy - spacing, p);
-            c.drawLine(inset, cy           , w - inset, cy           , p);
-            c.drawLine(inset, cy + spacing, w - inset, cy + spacing, p);
-        } else { // GLYPH_CC
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(glyphColor);
-            p.setTypeface(CC_GLYPH_TYPEFACE);
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(h * 0.62f);
-            // Vertically centre via the actual rendered glyph bounds
-            // (Paint.FontMetrics centres on the typographic median,
-            // which sits below the visual median of "CC" â the user
-            // reported "not aligned in centre" against this rendering).
-            // getTextBounds writes into the caller-owned Rect, so this
-            // is allocation-free per draw.
-            p.getTextBounds("CC", 0, 2, ccBounds);
-            float baseline = cy + ccBounds.height() / 2f - ccBounds.bottom;
-            c.drawText("CC", cx, baseline, p);
-        }
     }
 
     private void showToast(String msg) {
