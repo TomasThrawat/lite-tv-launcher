@@ -573,6 +573,10 @@ configurations.matching {
     // AndroidX Core KTX is not used by this Android-SDK-only launcher.
     exclude(group = "androidx.core", module = "core-ktx")
 }
+tasks.withType<JavaCompile>().configureEach {
+    options.compilerArgs.add("-Xlint:deprecation")
+}
+
 dependencies {
     // No external dependencies in production besides kotlin-stdlib â pure Android SDK only.
 
