@@ -55,7 +55,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class LauncherActivity extends Activity {
 
     static final int    ICON_DP        = 80;   // round chip/list icon cache size
-    private static final int    RING_STROKE_DP = 3;
+    static final int    RING_STROKE_DP = 3;
     // v1.5.0 TV-style 5:3 banner tiles, sized dynamically from the
     // screen width so exactly 6 fit per row on ANY TV (see computeTileDims()).
     // Volatile: written on the UI thread (onCreate / config change), read on
@@ -78,7 +78,7 @@ public class LauncherActivity extends Activity {
     // 1 Hz wakeup loop is avoided; the clock has no seconds, so anything
     // finer would be 59 wakeups per minute of pure waste.
     private static final String PREFS          = "bare_launcher";
-    private static final String KEY_WP_URI     = "wp_uri";
+    static final String KEY_WP_URI     = "wp_uri";
     static final String KEY_SCROLL_IDX = "scroll_idx";
     static final String KEY_APP_ORDER  = "app_order";
     /** v1.5.0: number of leading apps (in the visible / non-hidden order)
@@ -214,7 +214,7 @@ public class LauncherActivity extends Activity {
     // bitmap mutation goes through the controller.
     ImageView          wallpaperFront;
     ImageView          wallpaperBack;
-    private WallpaperController wallpaperCtl;
+    WallpaperController wallpaperCtl;
     TextView           clockView;
     View               netBtn;
     /** Live WiFi-connected state driving the netBtn glyph (filled when
@@ -399,8 +399,8 @@ public class LauncherActivity extends Activity {
      *  is needed. */
     private final int[]    anchorMbLoc      = new int[2];
     private final int[]    anchorRootLoc    = new int[2];
-    private       int      ringLayoutW      = 0;  // RingView box width (landscape banner + margin)
-    private       int      ringLayoutH      = 0;  // RingView box height
+    int      ringLayoutW      = 0;  // RingView box width (landscape banner + margin)
+    int      ringLayoutH      = 0;  // RingView box height
           float    cachedIcyOffset  = 0f;
     /** Runnable that performs the deferred package-broadcast reconcile.
      *
@@ -727,7 +727,7 @@ public class LauncherActivity extends Activity {
         // shelf paints with the right filter from frame zero.
         AppShortcuts.loadKeyMap(this);
         AppShortcuts.loadHiddenApps(this);
-        setContentView(buildLayout());
+        setContentView(LauncherLayout.buildLayout(this));
         hideSystemUI();
         loadWallpaper();
         AppLoading.loadApps(this);
@@ -1226,251 +1226,6 @@ public class LauncherActivity extends Activity {
         }
     }
 
-    private View buildLayout() {
-        root = new FrameLayout(this);
-        root.setLayoutParams(new ViewGroup.LayoutParams(MATCH, MATCH));
-        root.setBackgroundColor(Color.BLACK);
-        root.setClipChildren(false);
-        root.setClipToPadding(false);
-        root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-
-        wallpaperBack = new ImageView(this);
-        wallpaperBack.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
-        wallpaperBack.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        // No persistent hardware layer here. Earlier versions forced
-        // LAYER_TYPE_HARDWARE so the cross-fade alpha animation got an
-        // offscreen FBO â but that allocates a screen-sized GPU buffer
-        // (~8 MB at 1080p, ~32 MB at 4K) for both ImageViews continuously,
-        // for the sole benefit of a 200 ms transition. An ImageView is a
-        // leaf with a single drawable: alpha applies directly via the
-        // BitmapDrawable's paint, so software/none-layer alpha is just
-        // as fast and frees ~16 MB / ~64 MB of GPU memory for everything
-        // else (icon textures, app thumbnails, system overlays).
-        wallpaperBack.setLayerType(View.LAYER_TYPE_NONE, null);
-        wallpaperBack.setAlpha(0f);
-        // Stack order: BACK is added first (drawn below), FRONT on top. We
-        // cross-fade by raising BACK's alpha to 1 then swapping references
-        // so the new wallpaper becomes the FRONT for the next change.
-        root.addView(wallpaperBack);
-
-        wallpaperFront = new ImageView(this);
-        wallpaperFront.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
-        wallpaperFront.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        // See LAYER_TYPE_NONE rationale on wallpaperBack above.
-        wallpaperFront.setLayerType(View.LAYER_TYPE_NONE, null);
-        root.addView(wallpaperFront);
-
-        // Stand up the wallpaper subsystem now that both ImageViews are
-        // attached. {@link WallpaperController} owns its own background
-        // executor and loading-guard atomic flags; the activity only calls
-        // its small lifecycle / interaction surface.
-        wallpaperCtl = new WallpaperController(
-                this,
-                prefs,
-                KEY_WP_URI,
-                wallpaperFront, wallpaperBack,
-                screenW, screenH,
-                FOCUS_EASE,
-                this::showToast);
-        // Cold-start snapshot pre-paint. Synchronous on the UI thread â
-        // we are still inside buildLayout (called from setContentView,
-        // before any vsync), so a ~30-50 ms decode is invisible to the
-        // user and makes the wallpaper appear in the very first frame.
-        // {@link #loadWallpaper()} called later in onCreate is then a
-        // no-op (the controller's loadStored short-circuits when the
-        // snapshot pre-painted) â no second decode, no flicker.
-        wallpaperCtl.loadSnapshotSync();
-
-        shelf = new RecyclingShelfView(this);
-        FrameLayout.LayoutParams shelfLp = new FrameLayout.LayoutParams(MATCH, cellHpx);
-        shelfLp.gravity = Gravity.BOTTOM;
-        shelfLp.setMargins(0, 0, 0, 0);
-        shelf.setLayoutParams(shelfLp);
-        shelf.setContentDescription(getString(R.string.cd_app_shelf));
-        shelf.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        root.addView(shelf);
-
-        clockView = new TextView(this);
-        // v1.4.9: the rounded "pill" plate is gone â the clock floats directly
-        // over the wallpaper as bare digits for a bigger, more minimal look. A
-        // soft drop shadow restores legibility on bright wallpapers (the job
-        // the plate used to do).
-        clockView.setShadowLayer(dp(6), 0, dp(2), 0xB3000000);
-        // No plate â only a small inset so the digits don't kiss the screen
-        // edge. The day/date line sits directly beneath the time.
-        clockView.setPadding(dp(2), 0, dp(2), 0);
-        clockView.setIncludeFontPadding(false);
-        // Centre both lines so the day/date line sits centred directly under
-        // the time (left-alignment read as "off to the side"). Small positive
-        // inter-line gap so the second line sits cleanly below the time rather
-        // than riding up into its descenders.
-        clockView.setGravity(Gravity.CENTER_HORIZONTAL);
-        clockView.setLineSpacing(dp(2), 1.0f);
-        clockView.setContentDescription(getString(R.string.cd_clock));
-        clockView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        FrameLayout.LayoutParams clkLp = new FrameLayout.LayoutParams(WRAP, WRAP);
-        clkLp.gravity = Gravity.TOP | Gravity.START;
-        // Mirror the toolbar's MARG_E (dp 16) on the start side, and use
-        // the same MARG_T (dp 14) on top, so the left-edge clock and the
-        // right-edge toolbar are visually symmetric.
-        clkLp.setMarginStart(dp(16));
-        clkLp.topMargin = dp(14);
-        clockView.setLayoutParams(clkLp);
-        clockView.setTextColor(Color.WHITE);
-        // Bigger, more modern clock now that the plate is gone (was 22 sp in a
-        // pill, then 38 sp). 44 sp in a light weight reads as a clean, modern
-        // time; the day/date line below renders at 0.40x via ClockFormatter.
-        clockView.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 44);
-        // sans-serif-light: a thinner, more modern face than medium, which
-        // suits the larger plate-less digits.
-        clockView.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        clockView.setLetterSpacing(0.01f);
-        // If the user has the clock off, hide it before the first paint so
-        // cold start never flashes a visible-then-hidden clock. {@link
-        // #startClock} also enforces this on every resume, but doing it here
-        // avoids the one-frame visibility flicker on slow-laying-out ROMs.
-        root.addView(clockView);
-
-        // Minimal-pill sizing. Earlier values (52 / 36 / 6 / 18 / 20) read
-        // chunky against the rest of the launcher's "bare" identity; the
-        // smaller cluster sits more quietly in the top-right and gives the
-        // wallpaper more presence. Numbers below are tuned together:
-        //
-        //   BTN_VIEW_SZ â the layer/clip-outline diameter, which also caps
-        //                 the focused plate (drawn at scale 1.0). Picked so
-        //                 (BTN_VIEW_SZ * 1.04 focus-pop) is still well
-        //                 under the dp(48) "minimum touch target" guide
-        //                 only for layout-density purposes; the actual
-        //                 touch hit-test extends across the full layer box.
-        //   BTN_SZ      â semantic glyph hint passed to the factory. The
-        //                 factories don't read it directly (they size from
-        //                 getWidth/getHeight), but it pins intent for any
-        //                 future caller and keeps the public signature.
-        //   BTN_GAP     â tight cluster: 4 dp reads as "set" not "stack".
-        //   MARG_T/MARG_E â top-right corner inset, slightly tighter so
-        //                 the smaller buttons hug the screen edge.
-        //
-        // Color philosophy is unchanged: dark glass idle plate, frosted
-        // near-white focused plate, hairline white rim, glyph inverts on
-        // focus. See ToolbarStyle.makeBgIdlePaint / makeBgFocusPaint /
-        // makeRimPaint â every paint factory remains untouched, so the
-        // visual vocabulary is identical, just smaller.
-        final int BTN_SZ      = dp(28);
-        final int BTN_VIEW_SZ = dp(40);  // 1.04Ã focus pop = 41.6 dp; clip outline scales with the view
-        final int BTN_GAP     = dp(4);
-        final int MARG_T      = dp(14);
-        final int MARG_E      = dp(16);
-
-        // Shared dim backdrop for the settings panel and the keymap card.
-        // Added to root z-order BEFORE the toolbar pills so both modal
-        // overlays can sit above it (their show* methods bring themselves
-        // to front, putting them above the backdrop). GONE by default â
-        // the backdrop only exists during a modal flow.
-        //
-        // One shared backdrop avoids the v1.3.0 initial-design dim flicker
-        // where transitioning settings â keymap fade-out a 0x33-black
-        // backdrop while fading in another 0x33-black backdrop on top of
-        // it, briefly compositing ~0x5C and reading as "the wallpaper just
-        // went darker for half a second". With one persistent backdrop the
-        // dim level stays constant across the entire modal flow regardless
-        // of how the user navigates between the two surfaces.
-        overlayBackdrop = new View(this);
-        overlayBackdrop.setBackgroundColor(0x33000000); // 20 % dim
-        overlayBackdrop.setVisibility(View.GONE);
-        overlayBackdrop.setAlpha(0f);
-        // Clickable so taps on the dim region don't pass through to the
-        // shelf cells underneath. The active overlay's onTouchEvent
-        // handles tap-outside-the-card dismissal; the backdrop just
-        // absorbs everything else.
-        overlayBackdrop.setClickable(true);
-        root.addView(overlayBackdrop, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        // Top-right toolbar buttons. Layout left-to-right after the v1.3.3
-        // swap that moved the WiFi pill to its leftmost-in-cluster
-        // position and the gear pill to the right edge:
-        //
-        //     [ wifi ]   [ â gear ]
-        //
-        // Why swap from the v1.3.0 [ â ] [ wifi ] order: WiFi is the
-        // single daily-frequent action on the toolbar (people dig into
-        // network settings far more often than the consolidated config
-        // panel). Putting it leftmost in the cluster lines it up with
-        // the visual centre-of-mass of the home shelf below â a TV
-        // remote user pressing UP from any shelf cell lands on WiFi,
-        // a single keypress away from the most common destination.
-        // The gear pill takes the right-edge slot â slightly out of the
-        // primary glance path, but still discoverable as the second pill
-        // and reachable in one extra D-pad RIGHT keypress.
-        //
-        // Both pills are positioned from the right edge: gear sits flush
-        // at MARG_E (rightmost), WiFi sits one (BTN_VIEW_SZ + BTN_GAP)
-        // step further left (the "leftmost-in-cluster" slot). Cell-up
-        // navigation already routes to WiFi via netBtn.requestFocus so
-        // that requirement carries over cleanly from v1.3.0 â only the
-        // physical pill positions and the per-pill LEFT/RIGHT/DOWN key
-        // chains needed updating.
-        netBtn = Toolbar.buildNetBtn(this, BTN_SZ);
-        FrameLayout.LayoutParams netLp = new FrameLayout.LayoutParams(BTN_VIEW_SZ, BTN_VIEW_SZ);
-        netLp.gravity = Gravity.TOP | Gravity.END;
-        netLp.topMargin = MARG_T;
-        // One stride step from the right edge (left of the gear pill).
-        netLp.setMarginEnd(MARG_E + BTN_VIEW_SZ + BTN_GAP);
-        netBtn.setLayoutParams(netLp);
-        netBtn.setClipBounds(null);
-        netBtn.setContentDescription(getString(R.string.cd_network_settings));
-        root.addView(netBtn);
-
-        View mpLocal = Toolbar.buildMapperBtn(this, BTN_SZ);
-        mapperBtnView = mpLocal;
-        FrameLayout.LayoutParams mpLp = new FrameLayout.LayoutParams(BTN_VIEW_SZ, BTN_VIEW_SZ);
-        mpLp.gravity = Gravity.TOP | Gravity.END;
-        mpLp.topMargin = MARG_T;
-        // Flush at the right edge.
-        mpLp.setMarginEnd(MARG_E);
-        mpLocal.setLayoutParams(mpLp);
-        mpLocal.setContentDescription(getString(R.string.cd_settings));
-        root.addView(mpLocal);
-
-        // v1.5.0 pull-down app drawer. Added to the z-order ABOVE the
-        // wallpaper / shelf / clock / toolbar so that when it is shown its own
-        // scrim cleanly covers them, but BELOW the ring (added next) so the
-        // focus halo still draws over the drawer's cells. GONE until the user
-        // presses DPAD_DOWN on a home cell; the lazy context-menu overlay
-        // (added last, on first reorder) stays above everything including the
-        // ring, exactly as on the home shelf.
-        drawer = new AppDrawer(this);
-        drawer.setLayoutParams(new FrameLayout.LayoutParams(MATCH, MATCH));
-        drawer.setVisibility(View.GONE);
-        drawer.setContentDescription(getString(R.string.cd_app_drawer));
-        drawer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        root.addView(drawer);
-
-        int strokePx = dp(RING_STROKE_DP);
-        // Selection ring wraps the banner tile (landscape rounded
-        // rect). Box = banner + headroom for the focus scale-up.
-        int bw = tileWpx, bh = bannerHpx;
-        int ringBoxW = bw + dp(12), ringBoxH = bh + dp(12);
-        ringLayoutW    = ringBoxW;
-        ringLayoutH    = ringBoxH;
-        cachedIcyOffset = bh / 2f;  // banner centred at top of the cell
-        ringView = new RingView(this, strokePx, bw, bh, tileCornerPx);
-        FrameLayout.LayoutParams ringLp = new FrameLayout.LayoutParams(ringBoxW, ringBoxH);
-        ringView.setLayoutParams(ringLp);
-        ringView.setVisibility(View.INVISIBLE);
-        ringView.setContentDescription(getString(R.string.cd_selection_ring));
-        root.addView(ringView);
-
-        // The reorder-mode context menu overlay (~10 views, 3 paint
-        // backgrounds, 3 click listeners) is built lazily on first
-        // {@link RecyclingShelfView#enterReorderMode} entry. The overlay
-        // is only visible while the user is rearranging icons â a
-        // workflow that fires 0Ã on the cold-start path and 0Ã for
-        // users who never long-press a shelf cell. Pre-building it
-        // costs ~5-15 ms of cold-start view-tree work for a feature
-        // most users never touch. See {@link #ensureMenuOverlay}.
-
-        return root;
-    }
 
 
 
