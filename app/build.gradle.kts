@@ -3,13 +3,13 @@ plugins {
 }
 
 android {
-    namespace  = "dev.lite.launcher"
+    namespace  = "com.launcher"
     // Compile against API 37 while retaining targetSdk 36 and the established
     // Android 16 runtime behavior until Android 17 has been tested on TV hardware.
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "dev.lite.launcher"
+        applicationId = "com.launcher"
         minSdk        = 26
         // targetSdk = 36 to opt into Android 16 platform behaviours (and to
         // satisfy Play Store's evergreen target-API requirements). The

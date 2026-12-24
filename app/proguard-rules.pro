@@ -28,8 +28,8 @@
 #     cannot resolve in production.
 #
 # What this file used to declare and no longer does (v1.4.0):
-#   `-keep public class dev.lite.launcher.LauncherActivity { *; }`
-#   `-keep class dev.lite.launcher.LauncherActivity$* { *; }`
+#   `-keep public class com.launcher.LauncherActivity { *; }`
+#   `-keep class com.launcher.LauncherActivity$* { *; }`
 #
 # Both were over-broad. The class-name keep is already covered by
 # `extends android.app.Activity` in the AGP defaults, and the
