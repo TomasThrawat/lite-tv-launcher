@@ -96,7 +96,7 @@ internal fun LauncherActivity.buildKeymapOverlay() {
 
         val icon = ImageView(this)
         icon.setVisibility(View.GONE)
-        LauncherActivity.clipCircular(icon)
+        clipCircular(icon)
         val iconLp = android.widget.LinearLayout.LayoutParams(dp(18), dp(18))
         iconLp.setMarginEnd(dp(8))
         row.addView(icon, iconLp)
@@ -593,7 +593,7 @@ internal fun LauncherActivity.addPickerChip(
         } else {
             iv.visibility = View.INVISIBLE
         }
-        LauncherActivity.clipCircular(iv)
+        clipCircular(iv)
         val ivLp = android.widget.LinearLayout.LayoutParams(dp(20), dp(20))
         ivLp.setMarginEnd(dp(7))
         chip.addView(iv, ivLp)
@@ -882,7 +882,7 @@ internal fun LauncherActivity.addHideRow(
     } else {
         iv.visibility = View.INVISIBLE
     }
-    LauncherActivity.clipCircular(iv)
+    clipCircular(iv)
     val ivLp = android.widget.LinearLayout.LayoutParams(dp(22), dp(22))
     ivLp.setMarginEnd(dp(10))
     row.addView(iv, ivLp)

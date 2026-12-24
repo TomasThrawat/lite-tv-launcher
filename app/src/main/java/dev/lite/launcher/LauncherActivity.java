@@ -107,7 +107,7 @@ public class LauncherActivity extends Activity {
     static final String KEY_HIDDEN     = "hidden_apps";
     static final int    MATCH          = ViewGroup.LayoutParams.MATCH_PARENT;
     static final int    WRAP           = ViewGroup.LayoutParams.WRAP_CONTENT;
-    private static final int    REQ_PICK_WP    = 42;
+    static final int    REQ_PICK_WP    = 42;
 
     // Subtle focus pop â animations toned down for performance / stability.
     // No vertical lift (saves a frame of layout work and removes a class of
@@ -225,7 +225,7 @@ public class LauncherActivity extends Activity {
     android.net.ConnectivityManager.NetworkCallback netCallback = null;
     RingView           ringView;
     FrameLayout        root;
-    private Toast              currentToast;
+    Toast              currentToast;
     /** Holds the predictive-back callback registered on Android 13+ so
      *  {@link #onDestroy()} can unregister it explicitly. The callback is
      *  the one source of BACK handling on devices that route gestures
@@ -397,8 +397,8 @@ public class LauncherActivity extends Activity {
      *  matches the {@link #ringCellLoc} / {@link #menuCellLoc} pattern.
      *  Anchor reads run only on the main thread so no synchronisation
      *  is needed. */
-    private final int[]    anchorMbLoc      = new int[2];
-    private final int[]    anchorRootLoc    = new int[2];
+    final int[]    anchorMbLoc      = new int[2];
+    final int[]    anchorRootLoc    = new int[2];
     int      ringLayoutW      = 0;  // RingView box width (landscape banner + margin)
     int      ringLayoutH      = 0;  // RingView box height
           float    cachedIcyOffset  = 0f;
@@ -440,7 +440,7 @@ public class LauncherActivity extends Activity {
           TextView    menuMove      = null;
     final int[]    menuCellLoc      = new int[2];
     final int[]    menuRootLoc      = new int[2];
-    private final int[]    menuOverlayLoc   = new int[2];
+    final int[]    menuOverlayLoc   = new int[2];
 
     // ââ Remote-key â app shortcut state ââââââââââââââââââââââââââââââââââ
     // Curated list of TV-remote keycodes that are safe to remap. Order = row
@@ -702,7 +702,7 @@ public class LauncherActivity extends Activity {
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         DisplayMetrics dm = getResources().getDisplayMetrics();
         density = dm.density; screenW = dm.widthPixels; screenH = dm.heightPixels;
-        computeTileDims();
+        WindowChrome.computeTileDims(this);
         pm = getPackageManager();
         initShortcutLabels();
         StartupCaches.initCaches(this);
@@ -728,8 +728,8 @@ public class LauncherActivity extends Activity {
         AppShortcuts.loadKeyMap(this);
         AppShortcuts.loadHiddenApps(this);
         setContentView(LauncherLayout.buildLayout(this));
-        hideSystemUI();
-        loadWallpaper();
+        WindowChrome.hideSystemUI(this);
+        if (wallpaperCtl != null) wallpaperCtl.loadStored();
         AppLoading.loadApps(this);
         systemEvents.registerPackageReceiver();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -798,7 +798,7 @@ public class LauncherActivity extends Activity {
         // of falling into the paused-skip path. See {@link #uiPaused}
         // for the full rationale.
         uiPaused = false;
-        hideSystemUI();
+        WindowChrome.hideSystemUI(this);
         systemEvents.startClock();
         systemEvents.registerTimeReceiver();
         Toolbar.registerNetworkCallback(this);   // live WiFi-state for the netBtn glyph
@@ -1104,46 +1104,11 @@ public class LauncherActivity extends Activity {
             if (bannerCache != null) bannerCache.trimToSize(bannerCache.maxSize() * 3 / 4); }
     }
 
-    @Override public void onWindowFocusChanged(boolean h) { super.onWindowFocusChanged(h); if (h) hideSystemUI(); }
+    @Override public void onWindowFocusChanged(boolean h) { super.onWindowFocusChanged(h); if (h) WindowChrome.hideSystemUI(this); }
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent ev) {
-        // Safety net: any touch during an active reorder session should back
-        // out of reorder mode rather than leak through to whatever's
-        // underneath (e.g. the shelf's own scroll handling). This used to be
-        // gated on the menu's visibility, since the menu was visible for the
-        // entire reorder session. It no longer is â the menu hides itself
-        // once the user starts moving the app with D-pad L/R â so the gate
-        // is now reorderMode itself. While the menu IS visible, a tap inside
-        // its bounds is still treated as a normal click on its buttons,
-        // exactly as before; everywhere else (including the entire screen
-        // once the menu's hidden) backs out.
-        RecyclingShelfView s0 = shelf;
-        AppDrawer d0 = drawer;
-        boolean shelfReorder  = s0 != null && s0.reorderMode;
-        boolean drawerReorder = d0 != null && d0.getVisibility() == View.VISIBLE && d0.reorderMode;
-        if (ev.getAction() == MotionEvent.ACTION_DOWN && (shelfReorder || drawerReorder)) {
-            boolean inside = false;
-            if (menuOverlay != null && menuOverlay.getVisibility() == View.VISIBLE) {
-                int mw = menuOverlay.getWidth();
-                int mh = menuOverlay.getHeight();
-                // Fall back to measured size if layout hasn't run yet (first show)
-                if (mw == 0) mw = menuOverlay.getMeasuredWidth();
-                if (mh == 0) mh = menuOverlay.getMeasuredHeight();
-                if (mw > 0 && mh > 0) {
-                    int[] loc = menuOverlayLoc;
-                    menuOverlay.getLocationOnScreen(loc);
-                    float tx = ev.getRawX(), ty = ev.getRawY();
-                    inside = tx >= loc[0] && tx <= loc[0] + mw
-                          && ty >= loc[1] && ty <= loc[1] + mh;
-                }
-            }
-            if (!inside) {
-                if (shelfReorder) s0.exitReorderMode(false);
-                else              d0.exitReorderMode(false);
-                return true; // consume the event
-            }
-        }
+        if (InputDispatch.handleTouchOutsideReorder(this, ev)) return true;
         return super.dispatchTouchEvent(ev);
     }
 
@@ -1178,7 +1143,7 @@ public class LauncherActivity extends Activity {
         density = dm.density;
         screenW = dm.widthPixels;
         screenH = dm.heightPixels;
-        computeTileDims();   // re-fit 6 tiles per row for the new screen width
+        WindowChrome.computeTileDims(this);   // re-fit 6 tiles per row for the new screen width
         // Forward the new screen size into the wallpaper controller so its
         // next decode caps to the new dimensions (e.g. HDMI swap on TV
         // changes both screenW and screenH).
@@ -1269,34 +1234,6 @@ public class LauncherActivity extends Activity {
 
 
 
-    /** Keys the launcher must always handle itself â d-pad, confirm,
-     *  back/home, volume, power. Mapping any of these is silently
-     *  ignored so a misconfiguration can never lock the user out of
-     *  navigation.
-     *  KEYCODE_MENU is deliberately ABSENT â it's exposed as a mappable
-     *  slot in the config overlay, and the launcher never consumes it
-     *  itself, so users can repurpose it freely. */
-    private static boolean isCoreNavKey(int kc) {
-        switch (kc) {
-            case KeyEvent.KEYCODE_DPAD_UP:
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-            case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_BUTTON_A:
-            case KeyEvent.KEYCODE_BUTTON_B:
-            case KeyEvent.KEYCODE_BACK:
-            case KeyEvent.KEYCODE_HOME:
-            case KeyEvent.KEYCODE_ESCAPE:
-            case KeyEvent.KEYCODE_VOLUME_UP:
-            case KeyEvent.KEYCODE_VOLUME_DOWN:
-            case KeyEvent.KEYCODE_VOLUME_MUTE:
-            case KeyEvent.KEYCODE_POWER:
-                return true;
-            default: return false;
-        }
-    }
 
     /** Activity-level key dispatch. Two responsibilities:
      *    1. While the keymap overlay is visible, swallow every key into
@@ -1309,52 +1246,8 @@ public class LauncherActivity extends Activity {
      *       storms on a held key. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        FrameLayout ko = keymapOverlay;
-        if (ko != null && ko.getVisibility() == View.VISIBLE) {
-            if (KeymapOverlay.handleKeymapOverlayKey(this, event)) return true;
-            return super.dispatchKeyEvent(event);
-        }
-        FrameLayout sp = settingsOverlay;
-        if (sp != null && sp.getVisibility() == View.VISIBLE) {
-            if (event.getAction() == KeyEvent.ACTION_DOWN) {
-                if (SettingsPanel.handleSettingsKey(this, event.getKeyCode())) return true;
-                return super.dispatchKeyEvent(event);
-            }
-            // Non-DOWN (KEY_UP / multiple): mirror the keymap overlay's
-            // {@link #handleKeymapOverlayKey} contract exactly. Only swallow
-            // the UP edge for keys we actually consume on DOWN; let the
-            // device-control keys ({@link #isLetThroughKey}: volume / mute /
-            // power / sleep / wake / media-transport) reach the platform on
-            // their UP edge too.
-            //
-            // Why this matters: on DOWN, handleSettingsKey already returns
-            // false for let-through keys so the DOWN edge falls through to
-            // super â the platform's global handler (AudioService,
-            // PowerManager, MediaSession). Pre-1.4.5 the matching UP edge was
-            // unconditionally swallowed here, so on the rare ROMs that route
-            // both edges to user space (HDMI-CEC volume bridges, some set-top
-            // remotes) AudioService saw an unbalanced DOWN-without-UP while
-            // the settings panel was open. Letting the UP through restores
-            // the balanced DOWN+UP pair. Everything else stays swallowed so
-            // an unmapped remote button can't bleed to the shelf underneath.
-            if (KeymapOverlay.isLetThroughKey(event.getKeyCode())) return super.dispatchKeyEvent(event);
-            return true;
-        }
-        if (event.getAction() == KeyEvent.ACTION_DOWN
-                && event.getRepeatCount() == 0
-                && keyMap.size() > 0
-                && !isCoreNavKey(event.getKeyCode())) {
-            String pkg = keyMap.get(event.getKeyCode());
-            if (pkg != null) {
-                AppInfo app = AppShortcuts.findAppByPackage(this, pkg);
-                if (app != null) { AppShortcuts.launchApp(this, app, null); return true; }
-                // Mapped to an uninstalled package â clean up so the slot
-                // becomes free again on next config open.
-                keyMap.delete(event.getKeyCode());
-                AppShortcuts.saveKeyMap(this);
-            }
-        }
-        return super.dispatchKeyEvent(event);
+        Boolean handled = InputDispatch.handleLauncherKey(this, event);
+        return handled != null ? handled : super.dispatchKeyEvent(event);
     }
 
     // ââ Settings panel (v1.3.0) ââââââââââââââââââââââââââââââââââââââââââ
@@ -1385,42 +1278,15 @@ public class LauncherActivity extends Activity {
     // attached, and torn down in {@link #onDestroy()}. Activity now only
     // forwards the four lifecycle / interaction calls below.
 
-    private void loadWallpaper() {
-        if (wallpaperCtl != null) wallpaperCtl.loadStored();
-    }
 
-    private void loadSystemWallpaper() {
-        if (wallpaperCtl != null) wallpaperCtl.loadSystem();
-    }
 
-    private void applyWallpaperFromUri(Uri uri) {
-        if (wallpaperCtl != null) wallpaperCtl.applyFromUri(uri);
-    }
 
-    @SuppressWarnings("deprecation")
-    void openStoragePicker() {
-        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        i.setType("image/*"); i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        try { startActivityForResult(i, REQ_PICK_WP); }
-        catch (Exception e) { showToast(getString(R.string.toast_no_file_picker)); }
-    }
 
 
     @Override @SuppressWarnings("deprecation")
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == REQ_PICK_WP && res == RESULT_OK && data != null) {
-            Uri uri = data.getData();
-            if (uri != null) {
-                try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
-                catch (SecurityException e) { showToast(getString(R.string.toast_wallpaper_no_permission)); return; }
-                if (wallpaperCtl != null) {
-                    wallpaperCtl.resetUserLoadingGuard();
-                    wallpaperCtl.applyFromUri(uri);
-                }
-            }
-        }
+        WindowChrome.handleWallpaperPick(this, req, res, data);
     }
 
 
@@ -1440,143 +1306,10 @@ public class LauncherActivity extends Activity {
     }
 
 
-    @SuppressWarnings("deprecation")
-    private void hideSystemUI() {
-        Window w = getWindow();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // Modern WindowInsetsController path (API 30+, R). Hides system
-            // bars, lets the user swipe them in transiently. The launcher
-            // needs immersive sticky because the user spends most of their
-            // foreground time on it; the bars would otherwise eat ~80 dp
-            // of vertical space on phones, and on TV would draw a visible
-            // overlay strip on top of the wallpaper during input events.
-            w.setDecorFitsSystemWindows(false);
-            WindowInsetsController c = w.getInsetsController();
-            if (c != null) {
-                c.hide(WindowInsets.Type.systemBars());
-                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            }
-        } else {
-            // Legacy SystemUiVisibility path (API 26-29). Same effect as
-            // the modern branch above but routed through the deprecated
-            // flag-based API. The flags are deprecated since API 30 but
-            // the platform team kept the constants working forever for
-            // exactly this shape of cross-version code â the
-            // @SuppressWarnings("deprecation") on the method covers the
-            // unavoidable build-time warning. android:windowFullscreen
-            // in styles.xml hides the status bar via FLAG_FULLSCREEN
-            // independently; the visibility flags here are what hide the
-            // navigation bar AND keep both bars hidden when the user
-            // touches the screen (IMMERSIVE_STICKY behaviour). The
-            // LAYOUT_* flags pre-allocate the layout under the bars so
-            // the launcher's content doesn't reflow when the bars
-            // appear / disappear during transient swipes.
-            View dv = w.getDecorView();
-            dv.setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            );
-        }
-    }
 
-    /** Compute and apply drop-down anchor margins on a card so it sits
-     *  immediately below the gear toolbar pill, right-edges aligned. The
-     *  settings panel and the keymap card both anchor the same way; this
-     *  helper used to be inlined twice with identical logic, audited
-     *  out in v1.3.3.
-     *
-     *  <p>Falls back to a sensible top/right pair when the gear pill
-     *  hasn't been laid out yet (cold start, configuration change). The
-     *  fallback positions the card at roughly the same place the gear
-     *  would normally sit, so a card that's shown before measure passes
-     *  finish (rare but possible) doesn't land off-screen.
-     *
-     *  <p>Allocations: zero. The two scratch arrays needed for
-     *  {@code getLocationOnScreen} are held as instance fields
-     *  ({@link #anchorMbLoc} / {@link #anchorRootLoc}) and reused
-     *  across every invocation. Called only on the main thread (one
-     *  call per overlay open).
-     *
-     *  @param card                  the card whose LayoutParams will be mutated
-     *  @param defaultTopMarginPx    fallback top margin in px
-     *  @param defaultRightMarginPx  fallback right margin in px */
-    void anchorCardUnderGear(View card,
-                                     int defaultTopMarginPx,
-                                     int defaultRightMarginPx) {
-        int topMargin   = defaultTopMarginPx;
-        int rightMargin = defaultRightMarginPx;
-        View mb = mapperBtnView;
-        FrameLayout r = root;
-        if (mb != null && r != null && mb.getWidth() > 0) {
-            int[] mbLoc = anchorMbLoc;
-            int[] rLoc  = anchorRootLoc;
-            mb.getLocationOnScreen(mbLoc);
-            r .getLocationOnScreen(rLoc);
-            int mbBottomInRoot = mbLoc[1] - rLoc[1] + mb.getHeight();
-            int mbRightInRoot  = mbLoc[0] - rLoc[0] + mb.getWidth();
-            int rW = r.getWidth() > 0 ? r.getWidth() : screenW;
-            topMargin   = mbBottomInRoot + dp(4);
-            rightMargin = rW - mbRightInRoot;
-            if (rightMargin < dp(8)) rightMargin = dp(8);
-        }
-        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) card.getLayoutParams();
-        lp.gravity     = Gravity.TOP | Gravity.END;
-        lp.topMargin   = topMargin;
-        lp.rightMargin = rightMargin;
-        card.setLayoutParams(lp);
-    }
 
     int dp(int v) { return Math.round(v * density); }
 
-    /** Compute the banner-tile pixel dimensions from the current
-     *  screen width so exactly 6 tiles fit per row on any TV. Called at
-     *  startup (before {@link #buildLayout}) and on configuration change.
-     *  The tile is 5:3 (landscape 400x240-ish); the corner is ~20% of the height
-     *  (slightly more rounded per user request), capped so tiles don't get
-     *  huge on very wide panels. */
-    private void computeTileDims() {
-        int sidePad = dp(12);
-        int avail   = Math.max(0, screenW - dp(24) * 2);
-        int stride  = avail > 0 ? avail / 6 : dp(150);
-        int cw = stride - sidePad * 2;
-        int capW = dp(156), minW = dp(64);
-        if (cw > capW) cw = capW;
-        // v1.5.x: shrink the banner tiles slightly (~8%) for a tighter grid
-        // with more breathing room between tiles, per user request. Pure
-        // layout math evaluated once per config change â zero per-frame cost.
-        cw = Math.round(cw * 0.92f);
-        if (cw < minW) cw = minW;
-        tileWpx      = cw;
-        bannerHpx    = Math.round(cw * 3f / 5f);        // 5:3
-        tileCornerPx = Math.round(bannerHpx * 0.20f);   // slightly more rounded
-        cellHpx      = bannerHpx + dp(28);              // banner + focused-label area
-    }
 
-    /** Clip a small list/chip {@link ImageView} to a circle so the shared
-     *  (rounded-square) cached icon bitmap renders ROUND in the keymap slot
-     *  rows, the app picker, and the hide-apps list â without touching the
-     *  shared {@link #iconCache} (a pure view-level clip, no extra bitmap).
-     *  Used so the chip icons stay the familiar small round app icons while
-     *  the home / drawer tiles use their own larger artwork. */
-    static void clipCircular(View v) {
-        v.setOutlineProvider(new ViewOutlineProvider() {
-            @Override public void getOutline(View view, Outline outline) {
-                int w = view.getWidth(), h = view.getHeight();
-                int d = Math.min(w, h);
-                int l = (w - d) / 2, t = (h - d) / 2;
-                outline.setOval(l, t, l + d, t + d);
-            }
-        });
-        v.setClipToOutline(true);
-    }
 
-    void showToast(String msg) {
-        if (currentToast != null) currentToast.cancel();
-        currentToast = Toast.makeText(this, msg, Toast.LENGTH_SHORT);
-        currentToast.show();
-    }
 }
