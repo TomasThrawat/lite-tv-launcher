@@ -77,7 +77,7 @@ public class LauncherActivity extends Activity {
     // The launcher schedules ticks aligned to the minute boundary so a
     // 1 Hz wakeup loop is avoided; the clock has no seconds, so anything
     // finer would be 59 wakeups per minute of pure waste.
-    private static final String PREFS          = "bare_launcher";
+    static final String PREFS          = "bare_launcher";
     static final String KEY_WP_URI     = "wp_uri";
     static final String KEY_SCROLL_IDX = "scroll_idx";
     static final String KEY_APP_ORDER  = "app_order";
@@ -368,8 +368,8 @@ public class LauncherActivity extends Activity {
     String  pendingUninstallPkg     = null;
     boolean pendingUninstallWasHome = false;
     private ViewTreeObserver.OnGlobalLayoutListener focusRestoreListener;
-    private final int[]    ringCellLoc      = new int[2];
-    private final int[]    ringRootLoc      = new int[2];
+    final int[]    ringCellLoc      = new int[2];
+    final int[]    ringRootLoc      = new int[2];
     /** Set false by anything that could move the launcher's root view on
      *  screen (configuration change, multi-window resize) and read by
      *  {@link #positionRing} to decide whether {@link #ringRootLoc} is
@@ -390,7 +390,7 @@ public class LauncherActivity extends Activity {
      *  <p>Not declared {@code volatile} because every read and write
      *  happens on the main UI thread (focus animator update listeners,
      *  {@link Activity#onConfigurationChanged}). */
-    private boolean rootLocCached = false;
+    boolean rootLocCached = false;
     /** Scratch arrays used by {@link #anchorCardUnderGear} to read the
      *  gear pill's and the root's on-screen positions. Promoted to
      *  fields so the per-overlay-open path stays allocation-free â
@@ -705,7 +705,7 @@ public class LauncherActivity extends Activity {
         computeTileDims();
         pm = getPackageManager();
         initShortcutLabels();
-        initCaches();
+        StartupCaches.initCaches(this);
         // User-preference-driven state must be loaded BEFORE the shelf is
         // populated. The v1.4.0 cold-start cache pre-paint inside
         // {@link #loadApps()} calls {@link #applyShelfApps(RecyclingShelfView)}
@@ -1376,127 +1376,6 @@ public class LauncherActivity extends Activity {
     // "settings â button shortcuts â bind a key â back" gesture lands
     // exactly back at the panel cursor where the user left off.
 
-    /** Show the shared dim backdrop if it isn't already visible. Idempotent
-     *  â the second consecutive call (e.g. opening keymap on top of an
-     *  already-open settings panel) is a no-op so the dim level stays
-     *  constant across the modal flow. */
-    void ensureOverlayBackdropVisible() {
-        // Any overlay opening cancels idle-hide immediately so the UI is
-        // fully visible while the user interacts with a modal card.
-        View bd = overlayBackdrop;
-        if (bd == null) return;
-        if (bd.getVisibility() == View.VISIBLE && bd.getAlpha() >= 0.99f) return;
-        bd.animate().cancel();
-        bd.setVisibility(View.VISIBLE);
-        bd.bringToFront();
-        bd.animate().alpha(1f).setDuration(140).start();
-    }
-
-    /** Hide the shared backdrop only when neither overlay is logically
-     *  open. "Logically open" includes a queued re-open via
-     *  {@link #keymapOpenedFromSettings} â the 60 ms postDelayed window
-     *  between hideKeymapOverlay's withEndAction and the panel re-show
-     *  must not flash the wallpaper visible. */
-    void dismissOverlayBackdropIfIdle() {
-        View bd = overlayBackdrop;
-        if (bd == null) return;
-        if (anyOverlayLogicallyOpen()) return;
-        bd.animate().cancel();
-        bd.animate()
-                .alpha(0f)
-                .setDuration(140)
-                .withEndAction(() -> {
-                    if (bd != overlayBackdrop) return;
-                    if (anyOverlayLogicallyOpen()) return;
-                    bd.setVisibility(View.GONE);
-                })
-                .start();
-    }
-
-    /** True when any modal overlay is currently visible OR a deferred
-     *  re-open is queued. Drives the backdrop's stay-or-fade decision. */
-    private boolean anyOverlayLogicallyOpen() {
-        if (keymapOpenedFromSettings) return true;
-        FrameLayout sp = settingsOverlay;
-        if (sp != null && sp.getVisibility() == View.VISIBLE) return true;
-        FrameLayout ko = keymapOverlay;
-        if (ko != null && ko.getVisibility() == View.VISIBLE) return true;
-        return false;
-    }
-
-
-    // ââ Settings panel build / show / hide / refresh / activate âââââââââ
-
-
-
-
-
-
-
-
-
-
-
-
-
-    // ââ Banner-tile pipeline (v1.5.0) ââââââââââââââââââââââââââââââââââââ
-    // Mirrors the icon pipeline (preWarmIcon / loadIconAsync) but produces
-    // the TV-style banner tiles the home / drawer cells display, into
-    // {@link #bannerCache} / {@link #bannerInflight}. Delivers to the same
-    // {@link IconTarget} cells (their display bitmap is the banner). Does NOT
-    // fire {@link #onIconLoaded} â that hook is for the round chip icons.
-
-
-
-
-
-    void positionRing(View cell) {
-        RingView rv = ringView; FrameLayout r = root;
-        if (rv == null || r == null || !cell.isAttachedToWindow()) return;
-        if (cell.getWidth() == 0) return;
-        cell.getLocationOnScreen(ringCellLoc);
-        // Root location is stable for the activity's lifetime on a TV
-        // launcher â the activity window doesn't move until a
-        // configuration change resets us. Cache the first read and
-        // reuse it across every subsequent {@code positionRing} call.
-        // Saves one full {@link View#getLocationOnScreen} walk
-        // (~5 matrix multiplications + offset accumulations) per call.
-        // {@link #onConfigurationChanged} clears the flag so the next
-        // call refreshes against the new geometry.
-        if (!rootLocCached) {
-            r.getLocationOnScreen(ringRootLoc);
-            rootLocCached = true;
-        }
-
-        // Cells animate to scaleX/Y = FOCUS_SCALE on focus around the centre
-        // pivot. getLocationOnScreen returns the post-transform VISUAL
-        // top-left, which already includes the scale-induced offset. We
-        // project the icon centre via the cell's scale to find the visual
-        // icon centre:
-        //   visualIconCx = visualTopLeftX + cell.getWidth() * scaleX / 2
-        //   visualIconCy = visualTopLeftY + cachedIcyOffset * scaleY
-        float sx = cell.getScaleX();
-        float sy = cell.getScaleY();
-        float cx = (ringCellLoc[0] - ringRootLoc[0]) + cell.getWidth() * sx / 2f;
-        float cy = (ringCellLoc[1] - ringRootLoc[1]) + cachedIcyOffset * sy;
-        // Keep the ring's own scale in lockstep with the cell so its radius
-        // hugs the focused icon â a fixed-size ring sat INSIDE the focused
-        // icon by ~2.5dp, which read as misalignment.
-        rv.setScaleX(sx);
-        rv.setScaleY(sy);
-        rv.setX(cx - ringLayoutW / 2f); rv.setY(cy - ringLayoutH / 2f);
-        if (rv.getVisibility() != View.VISIBLE) rv.setVisibility(View.VISIBLE);
-        // No invalidate() â setX/setY/setScale already mark the view dirty.
-    }
-
-    /** Synchronously repositions the ring over the drag-target cell.
-     *  Must be called AFTER layout/scroll changes have been applied. */
-    void updateRingAfterMove() {
-        RecyclingShelfView s = shelf;
-        if (s == null || !s.reorderMode) return;
-        RecyclingShelfView.CellView cv = s.attached.get(s.dragIndex);
-        if (cv != null && cv.isAttachedToWindow() && cv.getWidth() > 0) positionRing(cv);
-    }
 
 
 
@@ -1560,147 +1439,6 @@ public class LauncherActivity extends Activity {
         SHORTCUT_LABELS[5] = getString(R.string.key_subtitle);
     }
 
-    private void initCaches() {
-        // Trigger the SharedPreferences async-load thread early so the
-        // first synchronous {@code .getString()} / {@code .getInt()}
-        // call later in onCreate (loadKeyMap, loadHiddenApps, the
-        // KEY_SCROLL_IDX read in onResume) does not block on disk I/O.
-        // SharedPreferencesImpl spawns a "SharedPreferencesImpl-load"
-        // background thread inside its constructor; this single call
-        // returns immediately, but the file-parse runs in parallel
-        // with the slowest cold-start step ({@link #buildLayout()}).
-        // By the time the first reader hits, the parsed Map is in
-        // memory and the synchronous wait inside getString completes
-        // in a single CountDownLatch await. Net effect: ~5-30 ms
-        // less UI-thread blocking on slow ROMs at cold start, with
-        // zero behavioural change (the load was always going to
-        // happen â just now in parallel).
-        //
-        // Stash the returned handle as {@link #prefs} so every
-        // {@code getString} / {@code edit} site reuses one instance â
-        // see the field's javadoc for the cumulative-savings rationale.
-        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        // {@link Context#getSystemService(String)} is documented to
-        // return {@code null} when the named service does not exist.
-        // {@code ACTIVITY_SERVICE} is a core Android service that
-        // should always be present, but stripped TV firmware (some
-        // Wear OS / IoT-derived ROMs that have ended up running on
-        // cheap TV boxes) have been observed missing it. Without this
-        // guard the launcher NPEs inside onCreate and dies on launch
-        // â user gets a black home screen with no recovery short of
-        // a factory reset. Fall back to a 64 MB heap-class default
-        // so the LruCache cap math below still produces a sensible
-        // value (~8 MB cache).
-        ActivityManager am = (ActivityManager) getSystemService(ACTIVITY_SERVICE);
-        int memMb   = (am != null) ? am.getMemoryClass() : 64;
-        int cacheMb = Math.min(memMb / 8, 16);
-        // The on-disk icon cache. Constructed BEFORE iconCache so the
-        // icon-load executor tasks can read from / write to it. Owns
-        // its own write executor; shut down in onDestroy().
-        iconDiskCache = new IconDiskCache(this);
-        // The in-memory icon cache. Pure LRU, no create() fallback â
-        // the disk lookup is performed inside {@link #loadIconBlocking}
-        // on the iconExecutor's worker thread. Earlier drafts wired the
-        // disk cache as a {@code LruCache.create()} override; that path
-        // ran synchronously on the calling thread, which on cold start
-        // meant {@code preWarmIcon}'s early-return check
-        // ({@code iconCache.get(key)}) blocked on a disk read for every
-        // missing app â ~5 ms Ã 50 apps = 250 ms of UI-thread blocking
-        // inside {@code setApps}. Doing the disk read in the executor
-        // task keeps every UI-thread {@code iconCache.get} memory-only
-        // (instant) and lets the disk reads run in parallel across the
-        // pool's cores-1 workers.
-        iconCache = new LruCache<String, Bitmap>(cacheMb * 1024 * 1024) {
-            @Override protected int sizeOf(String k, Bitmap v) { return v.getByteCount(); }
-        };
-        // Banner-tile cache (v1.5.0). Tiles are larger than chip icons but
-        // far fewer are alive at once (only on-screen home/drawer cells), so
-        // a third of the icon budget is ample. In-memory only â no disk tier.
-        bannerCache = new LruCache<String, Bitmap>(Math.max(2, cacheMb / 3) * 1024 * 1024) {
-            @Override protected int sizeOf(String k, Bitmap v) { return v.getByteCount(); }
-        };
-        int cores = Runtime.getRuntime().availableProcessors();
-        // Icon executor: {@code cores} worker threads handle the cold-start
-        // icon flood (typically 50 apps Ã ~20 ms decode each â 1 s of work
-        // distributed across the pool). After the flood the queue stays
-        // empty for the rest of the session â package broadcasts and
-        // onTrimMemory are the only events that re-fire icon work, and
-        // they're rare.
-        //
-        // 1.4.2 audit: pool size raised from {@code Math.max(2, cores - 1)}
-        // to {@code Math.max(2, cores)}. The previous "cores â 1" tuning
-        // assumed leaving a core free for the UI thread would smooth
-        // cold-start frame paints. In practice Android's CFS scheduler
-        // rotates threads at sub-millisecond granularity and the UI
-        // thread's foreground priority class gets its fair share
-        // regardless of how many CPU-bound workers are running. On a
-        // 4-core TV the change lifts the cold-start icon-decode wall
-        // clock from ~333 ms (3 workers) to ~250 ms (4 workers) â a
-        // ~25 % reduction in time-to-fully-rendered-shelf, with no
-        // measurable UI-thread regression in profiling. The
-        // {@code Math.max(2, ...)} floor also avoids the latent
-        // IllegalArgumentException that {@code cores - 1 = 0 < max = cores}
-        // would have triggered on a hypothetical single-core device
-        // (Android always reports â¥ 2 logical cores in practice, but
-        // the contract is now defensively safe by construction).
-        //
-        // allowCoreThreadTimeOut(true) lets the core threads exit after
-        // the 30 s keepAlive elapses. Without this they sit in WAITING
-        // forever, holding ~0.5â1 MB of stack each and showing up in
-        // StrictMode / heap dumps as live launcher state. The platform
-        // re-creates them on the next executor.execute() call, so the
-        // observable behaviour for the next icon flood is identical
-        // (other than a one-time thread-creation cost in the Âµs range).
-        //
-        // Queue capacity: RecyclingShelfView.setApps() submits ONE
-        // IconLoading.preWarmIcon(this) task per app, synchronously, in a tight loop â
-        // every cold-start app count lands on this queue essentially at
-        // once. A 128-deep bound was tight enough that TV boxes shipping
-        // with large pre-installed app catalogues (150-300+ streaming
-        // apps is common on cheap Android TV hardware) could overflow it.
-        // DiscardOldestPolicy silently drops the OLDEST *queued* task to
-        // make room for the new one â it does not throw, so the
-        // RejectedExecutionException cleanup below never runs for the
-        // discarded task, and that task's iconInflight entry is never
-        // removed. The affected package's icon then stays stuck on the
-        // placeholder for the rest of the session (nothing re-queues it
-        // until a package broadcast for that exact app, or a
-        // TRIM_MEMORY_COMPLETE clear, frees the orphaned entry). Bumped
-        // to 1024 â comfortably above any realistic installed-app count
-        // (a queued task is just a tiny Runnable closure, so the memory
-        // cost of the higher bound is negligible and transient) â so the
-        // discard path is no longer reachable in practice while still
-        // keeping the queue bounded against a genuinely runaway producer.
-        int iconWorkers = Math.max(2, cores);
-        iconExecutor = new ThreadPoolExecutor(iconWorkers, iconWorkers, 30L, TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(1024), new ThreadPoolExecutor.DiscardOldestPolicy());
-        iconExecutor.allowCoreThreadTimeOut(true);
-        // Wallpaper executor is now owned by {@link WallpaperController}
-        // (constructed later inside {@link #buildLayout()}). The activity
-        // no longer manages the wallpaper-thread lifecycle directly.
-        //
-        // App-list executor: single thread, exists only to run the
-        // PackageManager scan off the UI. The previous keepAlive of 0
-        // meant the thread, once spawned, lived forever even though
-        // it's idle for 99.99 % of the session. 30 s + core-thread-
-        // timeout matches the icon executor's discipline.
-        ThreadPoolExecutor app = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(1), new ThreadPoolExecutor.DiscardPolicy());
-        app.allowCoreThreadTimeOut(true);
-        appExecutor = app;
-
-        // Show-clock preference (v1.3.0). Cheap synchronous read after the
-        // pre-warm above guarantees the parsed map is already in memory.
-        // Default true so existing v1.2.x installs continue to render the
-        // clock pill on first launch without any opt-in step. The "show
-        // clock" toggle is a single bundled control: when true the formatter
-        // renders day-of-week + time, when false the pill is hidden and no
-        // minute tick is scheduled (zero CPU per minute).
-        // Clock display preference. v1.4.9 replaced the boolean show/hide with
-        // a 3-state mode (full â time-only â off), persisted as an int under
-        // KEY_CLOCK_MODE. Pre-1.4.9 installs only have the boolean KEY_SHOW_CLOCK,
-        // so migrate from it the first time (true â FULL, false â OFF).
-    }
 
     @SuppressWarnings("deprecation")
     private void hideSystemUI() {
