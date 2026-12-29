@@ -87,6 +87,24 @@ internal fun LauncherActivity.buildLayout(): View {
     clockView.letterSpacing = 0.01f
     root.addView(clockView)
 
+    // Area, temperature and rain, beside the clock (on its inner side).
+    weatherView = TextView(this)
+    weatherView.setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(), 0xB3000000.toInt())
+    weatherView.includeFontPadding = false
+    weatherView.setTextColor(Color.WHITE)
+    weatherView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+    val weatherLp = FrameLayout.LayoutParams(wrap, wrap)
+    weatherLp.gravity = Gravity.TOP or Gravity.LEFT
+    root.addView(weatherView, weatherLp)
+    val placeWeather = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        val rtl = clockView.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val x = if (rtl) clockView.left - dp(24) - weatherView.width else clockView.right + dp(24)
+        weatherView.translationX = x.toFloat()
+        weatherView.translationY = clockView.top.toFloat()
+    }
+    clockView.addOnLayoutChangeListener(placeWeather)
+    weatherView.addOnLayoutChangeListener(placeWeather)
+
     val buttonSize = dp(28) // glyph size hint for the factories
     val buttonViewSize = dp(40)
     val buttonGap = dp(4)

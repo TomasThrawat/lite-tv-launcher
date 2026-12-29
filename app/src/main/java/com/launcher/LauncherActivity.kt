@@ -64,6 +64,8 @@ class LauncherActivity : Activity() {
     internal lateinit var wallpaperBack: ImageView
     internal lateinit var wallpaperCtl: WallpaperController
     internal lateinit var clockView: TextView
+    internal lateinit var weatherView: TextView
+    private val weather by lazy { Weather(this) }
     internal lateinit var netBtn: View
     internal var wifiConnected = false
     internal var connMgr: ConnectivityManager? = null
@@ -243,6 +245,7 @@ class LauncherActivity : Activity() {
         hideSystemUI()
         systemEvents.startClock()
         systemEvents.registerTimeReceiver()
+        weather.start()
         registerNetworkCallback()
         refreshWifiState()
         if (pkgChangedWhilePaused) {
@@ -326,6 +329,7 @@ class LauncherActivity : Activity() {
         super.onPause()
         uiPaused = true
         systemEvents.stopClock()
+        weather.stop()
         systemEvents.unregisterTimeReceiver()
         // Persist any drawer reorder first; onResume decides whether it stays open.
         if (drawer.visibility == View.VISIBLE) {
@@ -427,6 +431,11 @@ class LauncherActivity : Activity() {
         handleWallpaperPick(requestCode, resultCode, data)
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == Weather.REQUEST) weather.refresh()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val dm = resources.displayMetrics
@@ -443,6 +452,7 @@ class LauncherActivity : Activity() {
         bannerCache.evictAll()
         bannerInflight.clear()
         clockView.alpha = 1f
+        weatherView.alpha = 1f
         systemEvents.repaintClock()
     }
 
