@@ -1,0 +1,210 @@
+package com.launcher
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
+import android.os.Bundle
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
+import android.widget.TextView
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/**
+ * The column beside the clock: day, area, temperature, chance of rain.
+ * Engine ported from the Taqs app (Open-Meteo + device location), with an
+ * IP-based fallback for TVs that have no location provider. UI thread only,
+ * apart from the fetch thread.
+ */
+internal class Weather(private val activity: LauncherActivity) {
+
+    private class Place(val lat: Double, val lon: Double, val name: String)
+    private class Report(val day: String, val area: String, val temp: Int, val rain: Int)
+
+    private var report: Report? = load()
+    private var running = false
+    private var busy = false
+    private var locating: LocationListener? = null
+
+    private val tick = Runnable { refresh() }
+
+    fun start() {
+        running = true
+        render()
+        askPermissionOnce()
+        refresh()
+    }
+
+    fun stop() {
+        running = false
+        activity.uiHandler.removeCallbacks(tick)
+        stopLocating()
+    }
+
+    fun refresh() {
+        if (!running) return
+        activity.uiHandler.removeCallbacks(tick)
+        render()
+        if (busy) return
+        busy = true
+        val location = deviceLocation()
+        Thread {
+            val fresh = try {
+                fetch(if (location != null) named(location) else byIp())
+            } catch (_: Exception) {
+                null
+            }
+            activity.uiHandler.post {
+                busy = false
+                if (activity.destroyed) return@post
+                if (fresh != null) {
+                    report = fresh
+                    save(fresh)
+                    render()
+                }
+                if (running) {
+                    activity.uiHandler.removeCallbacks(tick)
+                    activity.uiHandler.postDelayed(tick, if (fresh != null) REFRESH_MS else RETRY_MS)
+                }
+            }
+        }.start()
+    }
+
+    private fun allowed() = activity.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+
+    private fun askPermissionOnce() {
+        if (allowed() || activity.prefs.getBoolean(KEY_ASKED, false)) return
+        activity.prefs.edit().putBoolean(KEY_ASKED, true).apply()
+        activity.requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST)
+    }
+
+    /** Last known fix; if there is none, asks for one and refreshes when it arrives. */
+    @Suppress("MissingPermission")
+    private fun deviceLocation(): Location? {
+        if (!allowed()) return null
+        return try {
+            val manager = activity.getSystemService(LocationManager::class.java) ?: return null
+            val providers = manager.getProviders(true)
+            val last = providers.mapNotNull { manager.getLastKnownLocation(it) }.maxByOrNull { it.time }
+            if (last == null && locating == null && LocationManager.NETWORK_PROVIDER in providers) {
+                val listener = object : LocationListener {
+                    override fun onLocationChanged(location: Location) {
+                        stopLocating()
+                        refresh()
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                    override fun onProviderEnabled(provider: String) {}
+                    override fun onProviderDisabled(provider: String) {}
+                }
+                locating = listener
+                manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0L, 0f, listener)
+            }
+            last
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun stopLocating() {
+        val listener = locating ?: return
+        locating = null
+        activity.getSystemService(LocationManager::class.java)?.removeUpdates(listener)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun named(location: Location): Place {
+        val name = try {
+            Geocoder(activity, Locale.getDefault())
+                .getFromLocation(location.latitude, location.longitude, 1)
+                ?.firstOrNull()
+                ?.let { it.subLocality ?: it.locality ?: it.adminArea }
+        } catch (_: Exception) {
+            null
+        }
+        return Place(location.latitude, location.longitude, name.orEmpty())
+    }
+
+    private fun byIp(): Place {
+        val json = get("https://ipwho.is/")
+        return Place(json.getDouble("latitude"), json.getDouble("longitude"), json.optString("city"))
+    }
+
+    private fun fetch(place: Place): Report {
+        val json = get(
+            "https://api.open-meteo.com/v1/forecast?latitude=${place.lat}&longitude=${place.lon}" +
+                "&current=temperature_2m&daily=precipitation_probability_max&timezone=auto&forecast_days=1"
+        )
+        return Report(
+            today(),
+            place.name,
+            json.getJSONObject("current").getDouble("temperature_2m").roundToInt(),
+            json.getJSONObject("daily").getJSONArray("precipitation_probability_max").getInt(0)
+        )
+    }
+
+    private fun get(url: String): JSONObject {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        return try {
+            connection.connectTimeout = TIMEOUT_MS
+            connection.readTimeout = TIMEOUT_MS
+            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun today() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    private fun render() {
+        val text = SpannableStringBuilder(SimpleDateFormat("EEEE", Locale.getDefault()).format(Date()))
+        // Yesterday's numbers are worse than none.
+        report?.takeIf { it.day == today() }?.let {
+            if (it.area.isNotEmpty()) text.append('\n').append(it.area.take(MAX_AREA))
+            text.append('\n')
+            val start = text.length
+            text.append("${it.temp}°")
+            text.setSpan(RelativeSizeSpan(1.6f), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.append("\n☂ ${it.rain}%")
+        }
+        activity.weatherView.setText(text, TextView.BufferType.SPANNABLE)
+    }
+
+    private fun load(): Report? {
+        val p = activity.prefs
+        val day = p.getString(KEY_DAY, null) ?: return null
+        return Report(day, p.getString(KEY_AREA, "").orEmpty(), p.getInt(KEY_TEMP, 0), p.getInt(KEY_RAIN, 0))
+    }
+
+    private fun save(r: Report) {
+        activity.prefs.edit()
+            .putString(KEY_DAY, r.day)
+            .putString(KEY_AREA, r.area)
+            .putInt(KEY_TEMP, r.temp)
+            .putInt(KEY_RAIN, r.rain)
+            .apply()
+    }
+
+    companion object {
+        const val REQUEST = 43
+        private const val REFRESH_MS = 30 * 60_000L
+        private const val RETRY_MS = 60_000L
+        private const val TIMEOUT_MS = 10_000
+        private const val MAX_AREA = 24
+        private const val KEY_ASKED = "wx_asked"
+        private const val KEY_DAY = "wx_day"
+        private const val KEY_AREA = "wx_area"
+        private const val KEY_TEMP = "wx_temp"
+        private const val KEY_RAIN = "wx_rain"
+    }
+}

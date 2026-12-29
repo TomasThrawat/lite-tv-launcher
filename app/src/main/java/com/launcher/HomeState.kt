@@ -157,6 +157,7 @@ internal fun LauncherActivity.closeDrawer() {
 private fun LauncherActivity.beginHomeFadeIn() {
     fadeViewIn(shelf)
     fadeViewIn(clockView)
+    fadeViewIn(weatherView)
     fadeViewIn(ringView)
     fadeViewIn(netBtn, 0.6f)
     fadeViewIn(mapperBtnView, 0.6f)
@@ -182,6 +183,7 @@ private fun restoreAlpha(view: View?, alpha: Float) {
 internal fun LauncherActivity.resetHomeAlpha() {
     restoreAlpha(shelf, 1f)
     restoreAlpha(clockView, 1f)
+    restoreAlpha(weatherView, 1f)
     restoreAlpha(ringView, 1f)
     restoreAlpha(netBtn, 0.6f)
     restoreAlpha(mapperBtnView, 0.6f)
@@ -204,6 +206,7 @@ internal fun LauncherActivity.setHomeChromeVisible(visible: Boolean) {
     netBtn?.visibility = state
     mapperBtnView?.visibility = state
     clockView?.visibility = state
+    weatherView.visibility = state
 }
 
 internal fun LauncherActivity.doUninstall(app: AppInfo?): Boolean {
