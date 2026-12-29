@@ -40,7 +40,7 @@ internal class Weather(private val activity: LauncherActivity) {
     private var again = false
     private var fetched = false
     private var quickTries = 0
-    private var locating: LocationListener? = null
+    private var cancelLocating: (() -> Unit)? = null
 
     private val tick = Runnable { refresh() }
 
@@ -59,7 +59,7 @@ internal class Weather(private val activity: LauncherActivity) {
     fun stop() {
         running = false
         activity.uiHandler.removeCallbacks(tick)
-        stopLocating()
+        cancelLocating?.invoke()
     }
 
     /** Manual area, for devices whose own or IP-based location is wrong. */
@@ -119,7 +119,10 @@ internal class Weather(private val activity: LauncherActivity) {
         }
         busy = true
         val query = activity.prefs.getString(KEY_QUERY, "").orEmpty()
-        val location = if (query.isEmpty()) deviceLocation() else null
+        if (query.isEmpty()) locate { load(query, it) } else load(query, null)
+    }
+
+    private fun load(query: String, location: Location?) {
         Thread {
             val fresh = try {
                 fetch(
@@ -162,57 +165,88 @@ internal class Weather(private val activity: LauncherActivity) {
         PackageManager.PERMISSION_GRANTED
 
     private fun askPermissionOnce() {
-        if (allowed() || activity.prefs.getBoolean(KEY_ASKED, false)) return
+        val fine = activity.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (fine || activity.prefs.getBoolean(KEY_ASKED, false)) return
         activity.prefs.edit().putBoolean(KEY_ASKED, true).apply()
-        activity.requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQUEST)
+        activity.requestPermissions(
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            REQUEST
+        )
     }
 
-    /** Last known fix; if there is none, asks for one and refreshes when it arrives. */
+    /** Same as Taqs: GPS and network together, keeping the most accurate fix. */
     @Suppress("MissingPermission")
-    private fun deviceLocation(): Location? {
-        if (!allowed()) return null
-        return try {
-            val manager = activity.getSystemService(LocationManager::class.java) ?: return null
-            val providers = manager.getProviders(true)
-            val last = providers.mapNotNull { manager.getLastKnownLocation(it) }.maxByOrNull { it.time }
-            val stale = last == null || System.currentTimeMillis() - last.time > STALE_MS
-            if (stale && locating == null && LocationManager.NETWORK_PROVIDER in providers) {
-                val listener = object : LocationListener {
-                    override fun onLocationChanged(location: Location) {
-                        stopLocating()
-                        refresh()
-                    }
-                    @Deprecated("Deprecated in Java")
-                    override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
-                    override fun onProviderEnabled(provider: String) {}
-                    override fun onProviderDisabled(provider: String) {}
-                }
-                locating = listener
-                manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 0L, 0f, listener)
-            }
-            last
-        } catch (_: Exception) {
-            null
+    private fun locate(done: (Location?) -> Unit) {
+        val manager = activity.getSystemService(LocationManager::class.java)
+        if (!allowed() || manager == null) {
+            done(null)
+            return
         }
-    }
-
-    private fun stopLocating() {
-        val listener = locating ?: return
-        locating = null
-        activity.getSystemService(LocationManager::class.java)?.removeUpdates(listener)
+        var best: Location? = null
+        var finished = false
+        lateinit var listener: LocationListener
+        lateinit var timeout: Runnable
+        fun close() {
+            finished = true
+            cancelLocating = null
+            activity.uiHandler.removeCallbacks(timeout)
+            manager.removeUpdates(listener)
+        }
+        listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                if (finished) return
+                val current = best
+                if (current == null || location.accuracy < current.accuracy) best = location
+                if (location.accuracy <= GOOD_METERS) {
+                    close()
+                    done(best)
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+        }
+        val providers = manager.getProviders(true).filter { it != LocationManager.PASSIVE_PROVIDER }
+        timeout = Runnable {
+            if (!finished) {
+                if (best == null) {
+                    for (provider in providers) {
+                        try {
+                            manager.getLastKnownLocation(provider)?.let { best = it }
+                        } catch (_: SecurityException) {
+                        }
+                    }
+                }
+                close()
+                done(best)
+            }
+        }
+        cancelLocating = {
+            close()
+            busy = false
+        }
+        for (provider in providers) {
+            try {
+                manager.requestLocationUpdates(provider, 500L, 0f, listener)
+            } catch (_: Exception) {
+            }
+        }
+        activity.uiHandler.postDelayed(timeout, if (providers.isEmpty()) 0L else LOCATE_MS)
     }
 
     @Suppress("DEPRECATION")
     private fun named(location: Location): Place {
         val name = try {
-            Geocoder(activity, Locale.getDefault())
+            Geocoder(activity, Locale("ar"))
                 .getFromLocation(location.latitude, location.longitude, 1)
                 ?.firstOrNull()
-                ?.let { it.subLocality ?: it.locality ?: it.adminArea }
+                ?.let { listOfNotNull(it.subLocality, it.locality ?: it.adminArea).joinToString("، ") }
         } catch (_: Exception) {
             null
         }
-        return Place(location.latitude, location.longitude, name.orEmpty())
+        return Place(location.latitude, location.longitude, name.orEmpty().ifEmpty { "موقعي الحالي" })
     }
 
     private fun byIp(): Place {
@@ -277,15 +311,16 @@ internal class Weather(private val activity: LauncherActivity) {
 
     companion object {
         const val REQUEST = 43
-        private const val REFRESH_MS = 30 * 60_000L
+        private const val REFRESH_MS = 10 * 60_000L
         private const val RETRY_MS = 60_000L
         private const val QUICK_RETRY_MS = 5_000L
         private const val QUICK_TRIES = 12
         private const val TIMEOUT_MS = 10_000
-        private const val MAX_AREA = 24
-        private const val STALE_MS = 10 * 60_000L
+        private const val MAX_AREA = 40
+        private const val LOCATE_MS = 12_000L
+        private const val GOOD_METERS = 30f
         private const val KEY_QUERY = "wx_query"
-        private const val KEY_ASKED = "wx_asked"
+        private const val KEY_ASKED = "wx_asked_fine"
         private const val KEY_DAY = "wx_day"
         private const val KEY_AREA = "wx_area"
         private const val KEY_TEMP = "wx_temp"
