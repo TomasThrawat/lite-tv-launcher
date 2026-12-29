@@ -75,7 +75,9 @@ internal fun LauncherActivity.buildLayout(): View {
     clockView.contentDescription = getString(R.string.cd_clock)
     clockView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     val clockLp = FrameLayout.LayoutParams(wrap, wrap)
-    clockLp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+    clockLp.gravity = Gravity.TOP or Gravity.START
+    // Same insets as the toolbar, so the two corners mirror each other.
+    clockLp.marginStart = dp(16)
     clockLp.topMargin = dp(14)
     clockView.layoutParams = clockLp
     clockView.setTextColor(Color.WHITE)
@@ -85,19 +87,23 @@ internal fun LauncherActivity.buildLayout(): View {
     clockView.letterSpacing = 0.01f
     root.addView(clockView)
 
-    // Day, area, temperature and rain, just right of the centred clock.
+    // Area, temperature and rain, beside the clock (on its inner side).
     weatherView = TextView(this)
     weatherView.setShadowLayer(dp(4).toFloat(), 0f, dp(1).toFloat(), 0xB3000000.toInt())
     weatherView.includeFontPadding = false
     weatherView.setTextColor(Color.WHITE)
     weatherView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
     val weatherLp = FrameLayout.LayoutParams(wrap, wrap)
-    weatherLp.gravity = Gravity.TOP or Gravity.START
+    weatherLp.gravity = Gravity.TOP or Gravity.LEFT
     root.addView(weatherView, weatherLp)
-    clockView.addOnLayoutChangeListener { _, _, top, right, _, _, _, _, _ ->
-        weatherView.translationX = (right + dp(24)).toFloat()
-        weatherView.translationY = top.toFloat()
+    val placeWeather = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        val rtl = clockView.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val x = if (rtl) clockView.left - dp(24) - weatherView.width else clockView.right + dp(24)
+        weatherView.translationX = x.toFloat()
+        weatherView.translationY = clockView.top.toFloat()
     }
+    clockView.addOnLayoutChangeListener(placeWeather)
+    weatherView.addOnLayoutChangeListener(placeWeather)
 
     val buttonSize = dp(28) // glyph size hint for the factories
     val buttonViewSize = dp(40)

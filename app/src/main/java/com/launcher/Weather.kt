@@ -20,7 +20,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * The column beside the clock: day, area, temperature, chance of rain.
+ * The column beside the clock: area, temperature, chance of rain.
  * Engine ported from the Taqs app (Open-Meteo + device location), with an
  * IP-based fallback for TVs that have no location provider. UI thread only,
  * apart from the fetch thread.
@@ -33,6 +33,9 @@ internal class Weather(private val activity: LauncherActivity) {
     private var report: Report? = load()
     private var running = false
     private var busy = false
+    private var again = false
+    private var fetched = false
+    private var quickTries = 0
     private var locating: LocationListener? = null
 
     private val tick = Runnable { refresh() }
@@ -54,7 +57,10 @@ internal class Weather(private val activity: LauncherActivity) {
         if (!running) return
         activity.uiHandler.removeCallbacks(tick)
         render()
-        if (busy) return
+        if (busy) {
+            again = true
+            return
+        }
         busy = true
         val location = deviceLocation()
         Thread {
@@ -67,13 +73,22 @@ internal class Weather(private val activity: LauncherActivity) {
                 busy = false
                 if (activity.destroyed) return@post
                 if (fresh != null) {
+                    fetched = true
                     report = fresh
                     save(fresh)
                     render()
                 }
                 if (running) {
                     activity.uiHandler.removeCallbacks(tick)
-                    activity.uiHandler.postDelayed(tick, if (fresh != null) REFRESH_MS else RETRY_MS)
+                    // Right after a cold start the network may not be up yet: retry fast.
+                    val delay = when {
+                        again -> 0L
+                        fresh != null -> REFRESH_MS
+                        !fetched && quickTries++ < QUICK_TRIES -> QUICK_RETRY_MS
+                        else -> RETRY_MS
+                    }
+                    again = false
+                    activity.uiHandler.postDelayed(tick, delay)
                 }
             }
         }.start()
@@ -167,11 +182,10 @@ internal class Weather(private val activity: LauncherActivity) {
     private fun today() = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     private fun render() {
-        val text = SpannableStringBuilder(SimpleDateFormat("EEEE", Locale.getDefault()).format(Date()))
+        val text = SpannableStringBuilder()
         // Yesterday's numbers are worse than none.
         report?.takeIf { it.day == today() }?.let {
-            if (it.area.isNotEmpty()) text.append('\n').append(it.area.take(MAX_AREA))
-            text.append('\n')
+            if (it.area.isNotEmpty()) text.append(it.area.take(MAX_AREA)).append('\n')
             val start = text.length
             text.append("${it.temp}°")
             text.setSpan(RelativeSizeSpan(1.6f), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -199,6 +213,8 @@ internal class Weather(private val activity: LauncherActivity) {
         const val REQUEST = 43
         private const val REFRESH_MS = 30 * 60_000L
         private const val RETRY_MS = 60_000L
+        private const val QUICK_RETRY_MS = 5_000L
+        private const val QUICK_TRIES = 12
         private const val TIMEOUT_MS = 10_000
         private const val MAX_AREA = 24
         private const val KEY_ASKED = "wx_asked"
