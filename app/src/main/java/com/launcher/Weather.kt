@@ -1,6 +1,8 @@
 package com.launcher
 
 import android.Manifest
+import android.app.AlertDialog
+import android.graphics.Color
 import android.content.pm.PackageManager
 import android.location.Geocoder
 import android.location.Location
@@ -10,10 +12,12 @@ import android.os.Bundle
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.RelativeSizeSpan
+import android.widget.EditText
 import android.widget.TextView
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,6 +46,11 @@ internal class Weather(private val activity: LauncherActivity) {
 
     fun start() {
         running = true
+        activity.weatherView.isFocusable = true
+        activity.weatherView.setOnClickListener { choosePlace() }
+        activity.weatherView.setOnFocusChangeListener { view, focused ->
+            view.setBackgroundColor(if (focused) 0x55FFFFFF else Color.TRANSPARENT)
+        }
         render()
         askPermissionOnce()
         refresh()
@@ -53,6 +62,53 @@ internal class Weather(private val activity: LauncherActivity) {
         stopLocating()
     }
 
+    /** Manual area, for devices whose own or IP-based location is wrong. */
+    private fun choosePlace() {
+        val input = EditText(activity)
+        input.setSingleLine()
+        input.hint = "اسم المنطقة أو 30.05,31.23"
+        input.setText(activity.prefs.getString(KEY_QUERY, ""))
+        AlertDialog.Builder(activity)
+            .setTitle("منطقة الطقس")
+            .setView(input)
+            .setPositiveButton("حفظ") { _, _ -> setPlace(input.text.toString().trim()) }
+            .setNeutralButton("تلقائي") { _, _ -> setPlace("") }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun setPlace(query: String) {
+        activity.prefs.edit().putString(KEY_QUERY, query).remove(KEY_DAY).apply()
+        report = null
+        refresh()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun byQuery(query: String): Place {
+        val parts = query.split(',', '،').map { it.trim().toDoubleOrNull() }
+        if (parts.size == 2) {
+            val lat = parts[0]
+            val lon = parts[1]
+            if (lat != null && lon != null) {
+                val location = Location("manual")
+                location.latitude = lat
+                location.longitude = lon
+                return named(location)
+            }
+        }
+        val found = try {
+            Geocoder(activity, Locale.getDefault()).getFromLocationName(query, 1)?.firstOrNull()
+        } catch (_: Exception) {
+            null
+        }
+        if (found != null) return Place(found.latitude, found.longitude, query)
+        val first = get(
+            "https://geocoding-api.open-meteo.com/v1/search?count=1&language=ar&name=" +
+                URLEncoder.encode(query, "UTF-8")
+        ).getJSONArray("results").getJSONObject(0)
+        return Place(first.getDouble("latitude"), first.getDouble("longitude"), first.getString("name"))
+    }
+
     fun refresh() {
         if (!running) return
         activity.uiHandler.removeCallbacks(tick)
@@ -62,17 +118,25 @@ internal class Weather(private val activity: LauncherActivity) {
             return
         }
         busy = true
-        val location = deviceLocation()
+        val query = activity.prefs.getString(KEY_QUERY, "").orEmpty()
+        val location = if (query.isEmpty()) deviceLocation() else null
         Thread {
             val fresh = try {
-                fetch(if (location != null) named(location) else byIp())
+                fetch(
+                    when {
+                        query.isNotEmpty() -> byQuery(query)
+                        location != null -> named(location)
+                        else -> byIp()
+                    }
+                )
             } catch (_: Exception) {
                 null
             }
             activity.uiHandler.post {
                 busy = false
                 if (activity.destroyed) return@post
-                if (fresh != null) {
+                // A result for the previous area is dropped; `again` fetches the new one.
+                if (fresh != null && query == activity.prefs.getString(KEY_QUERY, "").orEmpty()) {
                     fetched = true
                     report = fresh
                     save(fresh)
@@ -111,7 +175,8 @@ internal class Weather(private val activity: LauncherActivity) {
             val manager = activity.getSystemService(LocationManager::class.java) ?: return null
             val providers = manager.getProviders(true)
             val last = providers.mapNotNull { manager.getLastKnownLocation(it) }.maxByOrNull { it.time }
-            if (last == null && locating == null && LocationManager.NETWORK_PROVIDER in providers) {
+            val stale = last == null || System.currentTimeMillis() - last.time > STALE_MS
+            if (stale && locating == null && LocationManager.NETWORK_PROVIDER in providers) {
                 val listener = object : LocationListener {
                     override fun onLocationChanged(location: Location) {
                         stopLocating()
@@ -191,6 +256,7 @@ internal class Weather(private val activity: LauncherActivity) {
             text.setSpan(RelativeSizeSpan(1.6f), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text.append("\n☂ ${it.rain}%")
         }
+        if (text.isEmpty()) text.append("📍")
         activity.weatherView.setText(text, TextView.BufferType.SPANNABLE)
     }
 
@@ -217,6 +283,8 @@ internal class Weather(private val activity: LauncherActivity) {
         private const val QUICK_TRIES = 12
         private const val TIMEOUT_MS = 10_000
         private const val MAX_AREA = 24
+        private const val STALE_MS = 10 * 60_000L
+        private const val KEY_QUERY = "wx_query"
         private const val KEY_ASKED = "wx_asked"
         private const val KEY_DAY = "wx_day"
         private const val KEY_AREA = "wx_area"
