@@ -6,6 +6,8 @@ import android.graphics.Matrix
 import android.graphics.SurfaceTexture
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import android.view.TextureView
@@ -20,11 +22,25 @@ import kotlin.math.max
 class VideoWallpaperView(
     context: Context,
     private val video: Uri,
-    private val onFailure: (String) -> Unit,
+    private val onFailure: (code: String, playedWell: Boolean) -> Unit,
 ) :
     TextureView(context), TextureView.SurfaceTextureListener {
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
+    private var openedAt = 0L
+    private var lastFrameAt = 0L
+
+    // Some TV decoders stop delivering frames after a reboot without reporting any error.
+    private val watchdog = object : Runnable {
+        override fun run() {
+            if (player == null) return
+            val now = SystemClock.elapsedRealtime()
+            if (context.getSystemService(PowerManager::class.java)?.isInteractive == false) {
+                lastFrameAt = now // Screen off: no frames are expected.
+            }
+            if (now - lastFrameAt > STALL_MS) fail("stall") else postDelayed(this, CHECK_MS)
+        }
+    }
 
     init {
         surfaceTextureListener = this
@@ -50,6 +66,9 @@ class VideoWallpaperView(
                 true
             }
             media.prepareAsync()
+            openedAt = SystemClock.elapsedRealtime()
+            lastFrameAt = openedAt
+            postDelayed(watchdog, CHECK_MS)
         } catch (e: Exception) {
             Log.w(TAG, "Could not play video wallpaper", e)
             fail(e.javaClass.simpleName)
@@ -57,14 +76,17 @@ class VideoWallpaperView(
     }
 
     private fun fail(code: String) {
+        val playedWell = lastFrameAt - openedAt > HEALTHY_MS
         release()
         // Posted, so the view is not removed from inside its own surface callback.
-        post { onFailure(code) }
+        post { onFailure(code, playedWell) }
     }
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = crop()
 
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        lastFrameAt = SystemClock.elapsedRealtime()
+    }
 
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
         release()
@@ -88,11 +110,17 @@ class VideoWallpaperView(
     }
 
     private fun release() {
+        removeCallbacks(watchdog)
         player?.release()
         player = null
         surface?.release()
         surface = null
     }
 
-    private companion object { const val TAG = "VideoWallpaper" }
+    private companion object {
+        const val TAG = "VideoWallpaper"
+        const val CHECK_MS = 2_000L
+        const val STALL_MS = 6_000L
+        const val HEALTHY_MS = 30_000L
+    }
 }
