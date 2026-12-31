@@ -152,16 +152,17 @@ internal fun LauncherActivity.showVideoWallpaper() {
 private fun LauncherActivity.newVideoToken(): Any = Any().also { videoHost.tag = it }
 
 /** Adds a fresh player view. A failed one is replaced, because its surface may be unusable. */
-private fun LauncherActivity.playVideo(uri: Uri, token: Any, attempt: Int) {
+private fun LauncherActivity.playVideo(uri: Uri, token: Any, attempt: Int, software: Boolean = false) {
     if (destroyed || videoHost.tag !== token) return
     var view: VideoWallpaperView? = null
-    view = VideoWallpaperView(this, uri) { code, playedWell ->
+    view = VideoWallpaperView(this, uri, software) { code, playedWell ->
         videoHost.removeView(view)
         // Right after a reboot the video decoder can stay busy for a while: about 2 minutes in total.
         // A player that ran fine before stopping starts a new series of retries.
         val tries = if (playedWell) 1 else attempt
+        if (!software) showToast("Video: software decoder ($code)")
         if (tries < 15) {
-            videoHost.postDelayed({ playVideo(uri, token, tries + 1) }, tries * 1000L)
+            videoHost.postDelayed({ playVideo(uri, token, tries + 1, software = true) }, tries * 1000L)
         } else {
             showToast(getString(R.string.toast_wallpaper_load_failed) + " ($code)")
         }

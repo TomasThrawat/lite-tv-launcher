@@ -594,7 +594,10 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 dependencies {
-    // No external dependencies in production besides kotlin-stdlib â pure Android SDK only.
+    // Video wallpaper player.
+    implementation("androidx.media3:media3-exoplayer:1.11.1")
+
+    // No other external dependencies in production besides kotlin-stdlib â pure Android SDK only.
 
     // Local JVM unit tests (run on the host, no emulator). Tiny, only
     // the launcher's pure-Java helpers (e.g. AppOrder) are exercised here.
