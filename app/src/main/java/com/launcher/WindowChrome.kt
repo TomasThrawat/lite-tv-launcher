@@ -117,14 +117,12 @@ internal fun LauncherActivity.handleWallpaperPick(req: Int, res: Int, data: Inte
         showToast(getString(R.string.toast_wallpaper_no_permission))
         return
     }
-    // The poster belongs to the previous video.
-    File(filesDir, VIDEO_POSTER).delete()
     if (contentResolver.getType(uri) == "video/mp4") {
-        prefs.edit().putString(LauncherActivity.KEY_WP_VIDEO, uri.toString()).apply()
-        showVideoWallpaper()
+        importVideo(uri)
         return
     }
     prefs.edit().remove(LauncherActivity.KEY_WP_VIDEO).apply()
+    File(filesDir, VIDEO_POSTER).delete()
     showVideoWallpaper()
     wallpaperCtl?.let {
         it.resetUserLoadingGuard()
@@ -134,6 +132,7 @@ internal fun LauncherActivity.handleWallpaperPick(req: Int, res: Int, data: Inte
 
 internal fun LauncherActivity.showVideoWallpaper() {
     videoHost.removeAllViews()
+    videoHost.tag = null
     videoHost.setBackgroundColor(Color.TRANSPARENT)
     val saved = prefs.getString(LauncherActivity.KEY_WP_VIDEO, null) ?: return
     val uri = Uri.parse(saved)
@@ -143,40 +142,70 @@ internal fun LauncherActivity.showVideoWallpaper() {
     // The first frame of the video stays underneath until playback draws over it.
     val poster = ImageView(this)
     poster.scaleType = ImageView.ScaleType.CENTER_CROP
-    val file = File(filesDir, VIDEO_POSTER)
-    val cached = BitmapFactory.decodeFile(file.path)
-    if (cached != null) poster.setImageBitmap(cached) else savePoster(uri, file, poster)
+    BitmapFactory.decodeFile(File(filesDir, VIDEO_POSTER).path)?.let { poster.setImageBitmap(it) }
     videoHost.addView(poster, LauncherActivity.MATCH, LauncherActivity.MATCH)
 
-    val video = VideoWallpaperView(this, uri) {
-        showToast(getString(R.string.toast_wallpaper_load_failed))
-    }
-    videoHost.addView(video, LauncherActivity.MATCH, LauncherActivity.MATCH)
+    // A video saved by an older version is copied into the app once, then played.
+    if (uri.scheme == "content") importVideo(uri) else playVideo(uri, newVideoToken(), 1)
 }
 
-private fun LauncherActivity.savePoster(uri: Uri, file: File, poster: ImageView) {
+private fun LauncherActivity.newVideoToken(): Any = Any().also { videoHost.tag = it }
+
+/** Adds a fresh player view. A failed one is replaced, because its surface may be unusable. */
+private fun LauncherActivity.playVideo(uri: Uri, token: Any, attempt: Int) {
+    if (destroyed || videoHost.tag !== token) return
+    var view: VideoWallpaperView? = null
+    view = VideoWallpaperView(this, uri) { code ->
+        videoHost.removeView(view)
+        if (attempt < 5) {
+            videoHost.postDelayed({ playVideo(uri, token, attempt + 1) }, 2000)
+        } else {
+            showToast(getString(R.string.toast_wallpaper_load_failed) + " ($code)")
+        }
+    }
+    videoHost.addView(view, LauncherActivity.MATCH, LauncherActivity.MATCH)
+}
+
+/** Copies the video into private storage, so USB drives and permissions no longer matter. */
+private fun LauncherActivity.importVideo(source: Uri) {
     thread {
-        val retriever = MediaMetadataRetriever()
-        try {
-            retriever.setDataSource(applicationContext, uri)
-            val frame = retriever.getFrameAtTime(0) ?: return@thread
-            // Compressed here, off the main thread, then published by a rename.
-            val temp = File(file.path + ".tmp")
-            val written = runCatching {
-                temp.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-            }.getOrDefault(false)
-            runOnUiThread {
-                // Ignore a result for a video that has since been replaced.
-                if (destroyed || prefs.getString(LauncherActivity.KEY_WP_VIDEO, null) != uri.toString()) return@runOnUiThread
-                poster.setImageBitmap(frame)
-                if (written) temp.renameTo(file)
+        val target = File(filesDir, VIDEO_FILE)
+        val temp = File(filesDir, "$VIDEO_FILE.tmp")
+        val copied = runCatching {
+            contentResolver.openInputStream(source)!!.use { input ->
+                temp.outputStream().use { input.copyTo(it) }
             }
-        } catch (e: Exception) {
-            Log.w("VideoWallpaper", "Could not read the first frame", e)
-        } finally {
-            runCatching { retriever.release() }
+            // Read the first frame before any player exists, so they never compete for a decoder.
+            writePoster(temp, File(filesDir, VIDEO_POSTER))
+            check(temp.renameTo(target))
+        }.onFailure { Log.w("VideoWallpaper", "Could not copy the video", it) }.isSuccess
+        runOnUiThread {
+            if (destroyed) return@runOnUiThread
+            if (copied) {
+                prefs.edit().putString(LauncherActivity.KEY_WP_VIDEO, Uri.fromFile(target).toString()).apply()
+                showVideoWallpaper()
+            } else if (prefs.getString(LauncherActivity.KEY_WP_VIDEO, null) == source.toString()) {
+                playVideo(source, newVideoToken(), 1)
+            } else {
+                showToast(getString(R.string.toast_wallpaper_load_failed))
+            }
         }
     }
 }
 
+private fun writePoster(video: File, poster: File) {
+    poster.delete()
+    val retriever = MediaMetadataRetriever()
+    try {
+        retriever.setDataSource(video.path)
+        val frame = retriever.getFrameAtTime(0) ?: return
+        poster.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+    } catch (e: Exception) {
+        Log.w("VideoWallpaper", "Could not read the first frame", e)
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+private const val VIDEO_FILE = "wallpaper.mp4"
 private const val VIDEO_POSTER = "video_poster.jpg"

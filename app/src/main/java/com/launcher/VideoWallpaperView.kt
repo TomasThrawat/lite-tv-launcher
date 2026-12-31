@@ -20,12 +20,11 @@ import kotlin.math.max
 class VideoWallpaperView(
     context: Context,
     private val video: Uri,
-    private val onFailure: () -> Unit,
+    private val onFailure: (String) -> Unit,
 ) :
     TextureView(context), TextureView.SurfaceTextureListener {
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
-    private var failures = 0
 
     init {
         surfaceTextureListener = this
@@ -44,25 +43,23 @@ class VideoWallpaperView(
             media.isLooping = true
             media.setVolume(0f, 0f)
             media.setOnVideoSizeChangedListener { _, _, _ -> crop() }
-            media.setOnPreparedListener {
-                failures = 0
-                it.start()
-            }
+            media.setOnPreparedListener { it.start() }
             media.setOnErrorListener { _, what, extra ->
                 Log.w(TAG, "Video wallpaper error $what/$extra")
-                fail()
+                fail("$what/$extra")
                 true
             }
             media.prepareAsync()
         } catch (e: Exception) {
             Log.w(TAG, "Could not play video wallpaper", e)
-            fail()
+            fail(e.javaClass.simpleName)
         }
     }
 
-    private fun fail() {
+    private fun fail(code: String) {
         release()
-        if (++failures <= 5) postDelayed({ open() }, 2000) else onFailure()
+        // Posted, so the view is not removed from inside its own surface callback.
+        post { onFailure(code) }
     }
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = crop()
