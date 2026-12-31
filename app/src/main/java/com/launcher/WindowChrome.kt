@@ -5,6 +5,14 @@ package com.launcher
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.media.MediaMetadataRetriever
+import android.util.Log
+import android.widget.ImageView
+import java.io.File
+import kotlin.concurrent.thread
 import android.graphics.Outline
 import android.os.Build
 import android.view.Gravity
@@ -109,6 +117,8 @@ internal fun LauncherActivity.handleWallpaperPick(req: Int, res: Int, data: Inte
         showToast(getString(R.string.toast_wallpaper_no_permission))
         return
     }
+    // The poster belongs to the previous video.
+    File(filesDir, VIDEO_POSTER).delete()
     if (contentResolver.getType(uri) == "video/mp4") {
         prefs.edit().putString(LauncherActivity.KEY_WP_VIDEO, uri.toString()).apply()
         showVideoWallpaper()
@@ -124,9 +134,44 @@ internal fun LauncherActivity.handleWallpaperPick(req: Int, res: Int, data: Inte
 
 internal fun LauncherActivity.showVideoWallpaper() {
     videoHost.removeAllViews()
+    videoHost.setBackgroundColor(Color.TRANSPARENT)
     val saved = prefs.getString(LauncherActivity.KEY_WP_VIDEO, null) ?: return
-    val video = VideoWallpaperView(this, Uri.parse(saved)) {
+    val uri = Uri.parse(saved)
+    // Hides the still wallpaper, so it never flashes while the player starts.
+    videoHost.setBackgroundColor(Color.BLACK)
+
+    // The first frame of the video stays underneath until playback draws over it.
+    val poster = ImageView(this)
+    poster.scaleType = ImageView.ScaleType.CENTER_CROP
+    val file = File(filesDir, VIDEO_POSTER)
+    val cached = BitmapFactory.decodeFile(file.path)
+    if (cached != null) poster.setImageBitmap(cached) else savePoster(uri, file, poster)
+    videoHost.addView(poster, LauncherActivity.MATCH, LauncherActivity.MATCH)
+
+    val video = VideoWallpaperView(this, uri) {
         showToast(getString(R.string.toast_wallpaper_load_failed))
     }
     videoHost.addView(video, LauncherActivity.MATCH, LauncherActivity.MATCH)
 }
+
+private fun LauncherActivity.savePoster(uri: Uri, file: File, poster: ImageView) {
+    thread {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(applicationContext, uri)
+            val frame = retriever.getFrameAtTime(0) ?: return@thread
+            runOnUiThread {
+                // Ignore a result for a video that has since been replaced.
+                if (destroyed || prefs.getString(LauncherActivity.KEY_WP_VIDEO, null) != uri.toString()) return@runOnUiThread
+                poster.setImageBitmap(frame)
+                runCatching { file.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 95, it) } }
+            }
+        } catch (e: Exception) {
+            Log.w("VideoWallpaper", "Could not read the first frame", e)
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+}
+
+private const val VIDEO_POSTER = "video_poster.jpg"

@@ -25,6 +25,7 @@ class VideoWallpaperView(
     TextureView(context), TextureView.SurfaceTextureListener {
     private var player: MediaPlayer? = null
     private var surface: Surface? = null
+    private var failures = 0
 
     init {
         surfaceTextureListener = this
@@ -43,7 +44,10 @@ class VideoWallpaperView(
             media.isLooping = true
             media.setVolume(0f, 0f)
             media.setOnVideoSizeChangedListener { _, _, _ -> crop() }
-            media.setOnPreparedListener { it.start() }
+            media.setOnPreparedListener {
+                failures = 0
+                it.start()
+            }
             media.setOnErrorListener { _, what, extra ->
                 Log.w(TAG, "Video wallpaper error $what/$extra")
                 fail()
@@ -58,7 +62,7 @@ class VideoWallpaperView(
 
     private fun fail() {
         release()
-        onFailure()
+        if (++failures <= 5) postDelayed({ open() }, 2000) else onFailure()
     }
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = crop()
