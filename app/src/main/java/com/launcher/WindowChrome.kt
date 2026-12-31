@@ -4,6 +4,7 @@ package com.launcher
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.graphics.Outline
 import android.os.Build
 import android.view.Gravity
@@ -88,7 +89,8 @@ internal fun LauncherActivity.showToast(msg: String) {
 @Suppress("DEPRECATION")
 internal fun LauncherActivity.openStoragePicker() {
     val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
-    i.type = "image/*"
+    i.type = "*/*"
+    i.putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "video/mp4"))
     i.addCategory(Intent.CATEGORY_OPENABLE)
     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
     try {
@@ -107,8 +109,24 @@ internal fun LauncherActivity.handleWallpaperPick(req: Int, res: Int, data: Inte
         showToast(getString(R.string.toast_wallpaper_no_permission))
         return
     }
+    if (contentResolver.getType(uri) == "video/mp4") {
+        prefs.edit().putString(LauncherActivity.KEY_WP_VIDEO, uri.toString()).apply()
+        showVideoWallpaper()
+        return
+    }
+    prefs.edit().remove(LauncherActivity.KEY_WP_VIDEO).apply()
+    showVideoWallpaper()
     wallpaperCtl?.let {
         it.resetUserLoadingGuard()
         it.applyFromUri(uri)
     }
+}
+
+internal fun LauncherActivity.showVideoWallpaper() {
+    videoHost.removeAllViews()
+    val saved = prefs.getString(LauncherActivity.KEY_WP_VIDEO, null) ?: return
+    val video = VideoWallpaperView(this, Uri.parse(saved)) {
+        showToast(getString(R.string.toast_wallpaper_load_failed))
+    }
+    videoHost.addView(video, LauncherActivity.MATCH, LauncherActivity.MATCH)
 }

@@ -44,6 +44,11 @@ internal fun LauncherActivity.buildLayout(): View {
     wallpaperFront.setLayerType(View.LAYER_TYPE_NONE, null)
     root.addView(wallpaperFront)
 
+    // Holds the optional video wallpaper, above the still image and below everything else.
+    videoHost = FrameLayout(this)
+    root.addView(videoHost, FrameLayout.LayoutParams(match, match))
+    showVideoWallpaper()
+
     wallpaperCtl = WallpaperController(
         this, prefs, LauncherActivity.KEY_WP_URI,
         wallpaperFront, wallpaperBack,
