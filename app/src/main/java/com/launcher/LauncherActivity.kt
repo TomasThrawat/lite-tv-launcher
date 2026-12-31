@@ -62,6 +62,7 @@ class LauncherActivity : Activity() {
     internal var homeCount = -1
     internal lateinit var wallpaperFront: ImageView
     internal lateinit var wallpaperBack: ImageView
+    internal lateinit var videoHost: FrameLayout
     internal lateinit var wallpaperCtl: WallpaperController
     internal lateinit var clockView: TextView
     internal lateinit var netBtn: View
@@ -468,6 +469,7 @@ class LauncherActivity : Activity() {
         const val HIDE_LABEL_MAX_W_DP = 150
         const val PREFS = "bare_launcher"
         const val KEY_WP_URI = "wp_uri"
+        const val KEY_WP_VIDEO = "wp_video"
         const val KEY_SCROLL_IDX = "scroll_idx"
         const val KEY_APP_ORDER = "app_order"
         const val KEY_HOME_COUNT = "home_count"
