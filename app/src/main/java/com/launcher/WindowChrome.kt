@@ -157,8 +157,9 @@ private fun LauncherActivity.playVideo(uri: Uri, token: Any, attempt: Int) {
     var view: VideoWallpaperView? = null
     view = VideoWallpaperView(this, uri) { code ->
         videoHost.removeView(view)
-        if (attempt < 5) {
-            videoHost.postDelayed({ playVideo(uri, token, attempt + 1) }, 2000)
+        // Right after a reboot the video decoder can stay busy for a while: about 2 minutes in total.
+        if (attempt < 15) {
+            videoHost.postDelayed({ playVideo(uri, token, attempt + 1) }, attempt * 1000L)
         } else {
             showToast(getString(R.string.toast_wallpaper_load_failed) + " ($code)")
         }
