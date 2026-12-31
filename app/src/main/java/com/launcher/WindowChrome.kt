@@ -160,11 +160,16 @@ private fun LauncherActivity.savePoster(uri: Uri, file: File, poster: ImageView)
         try {
             retriever.setDataSource(applicationContext, uri)
             val frame = retriever.getFrameAtTime(0) ?: return@thread
+            // Compressed here, off the main thread, then published by a rename.
+            val temp = File(file.path + ".tmp")
+            val written = runCatching {
+                temp.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            }.getOrDefault(false)
             runOnUiThread {
                 // Ignore a result for a video that has since been replaced.
                 if (destroyed || prefs.getString(LauncherActivity.KEY_WP_VIDEO, null) != uri.toString()) return@runOnUiThread
                 poster.setImageBitmap(frame)
-                runCatching { file.outputStream().use { frame.compress(Bitmap.CompressFormat.JPEG, 95, it) } }
+                if (written) temp.renameTo(file)
             }
         } catch (e: Exception) {
             Log.w("VideoWallpaper", "Could not read the first frame", e)
